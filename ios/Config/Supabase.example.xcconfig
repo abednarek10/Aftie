@@ -1,0 +1,11 @@
+// Copy to Supabase.xcconfig (gitignored) and fill in.
+//
+// These are PUBLIC identifiers, safe to ship: the publishable key only lets a caller reach
+// Postgres as `anon` (which RLS grants nothing) or as a signed-in user (who sees only their rows).
+// NEVER put the service_role / sb_secret_ key or the setlist.fm key here — those live only in
+// Supabase Edge Function secrets. scripts/check-no-secrets.sh enforces this.
+//
+// The $() breaks "//" so xcconfig doesn't treat the rest of the URL as a comment.
+SUPABASE_URL = https:/$()/YOUR-PROJECT-REF.supabase.co
+SUPABASE_PUBLISHABLE_KEY = sb_publishable_REPLACE_ME
+DEVELOPMENT_TEAM =

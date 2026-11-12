@@ -1,0 +1,6 @@
+Config/Supabase.xcconfig
+*.xcodeproj
+xcuserdata/
+DerivedData/
+build/
+.swiftpm/

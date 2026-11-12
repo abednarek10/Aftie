@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    name: Backend (RLS proof, Edge Function, secret scan)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: RLS proof (throwaway Postgres + Supabase auth shim)
+        run: scripts/test-rls.sh
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check Edge Function
+        run: deno check supabase/functions/events/index.ts
+
+      - name: Edge Function unit tests
+        run: deno test supabase/functions/_shared/
+
+      - name: Secret scan (source)
+        run: scripts/check-no-secrets.sh .
+
+  ios:
+    name: iOS (build, unit tests, binary secret scan)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate project
+        run: |
+          brew install xcodegen xcbeautify
+          cd ios
+          # Placeholder public config so the app builds; real values are never committed.
+          printf 'SUPABASE_URL = https:/$()/ci-placeholder.supabase.co\nSUPABASE_PUBLISHABLE_KEY = sb_publishable_ci_placeholder\n' > Config/Supabase.xcconfig
+          xcodegen
+
+      - name: Build & test
+        run: |
+          cd ios
+          SIM=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          xcodebuild test \
+            -project Aftie.xcodeproj -scheme Aftie \
+            -destination "id=$SIM" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify
+
+      - name: Secret scan (built app binary)
+        run: scripts/check-no-secrets.sh "$(find ios/build/Build/Products -name 'Aftie.app' -maxdepth 3 | head -1)"

@@ -1,0 +1,26 @@
+# Supabase CLI project config (local dev). Only non-default settings are listed.
+project_id = "aftie"
+
+[api]
+schemas = ["public"]
+
+[db]
+major_version = 17
+
+[auth]
+site_url = "aftie://"
+additional_redirect_urls = ["aftie://auth-callback"]
+# Sign in with Apple only.
+enable_signup = true
+
+[auth.email]
+enable_signup = false
+
+[auth.external.apple]
+enabled = true
+# Native iOS sign-in (signInWithIdToken) validates the token's audience against the bundle id.
+client_id = "com.aftie.app"
+secret = ""
+
+[functions.events]
+verify_jwt = true

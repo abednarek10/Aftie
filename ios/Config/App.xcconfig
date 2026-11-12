@@ -1,0 +1,6 @@
+// Shared build settings. Secrets-free by design.
+// Project-specific values live in Supabase.xcconfig (gitignored); see Supabase.example.xcconfig.
+#include? "Supabase.xcconfig"
+
+AFTIE_BUNDLE_ID = com.aftie.app
+AFTIE_APP_GROUP = group.com.aftie.shared
