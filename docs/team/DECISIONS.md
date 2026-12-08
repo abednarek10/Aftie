@@ -11,3 +11,6 @@ Decisions the lead made on the founder's behalf, plus those that are waiting on 
 | D6 | 2026-12-08 | setlist.fm licence is non-commercial; a commercial agreement is needed before public launch | Licensing risk | NEEDS FOUNDER |
 | D7 | 2026-12-08 | The `parse` Edge Function defaults to `claude-haiku-5-5`, escalating to `claude-opus-5-5` only when fixture accuracy demands it | Extraction from short, redacted text is a simple task; cost matters at scale | Decided |
 | D8 | 2026-12-08 | Architecture: one local package AftieKit (Core/Ingest/Design); Sync v2 (batched, field patches, incremental pull, tombstones); milestones M0–M14 | ARCHITECTURE.md | Decided |
+| D9 | 2026-12-08 | IA: two screens (Home + Show), no tabs; everything else is a dismissable layer. Search has one field and the date decides the status (the toggle is removed). The archive is a wall of ticket stubs. Rating is a 5-bar meter stored as 1–10 | DESIGN.md | Decided |
+| D10 | 2026-12-08 | "Find my shows" (on-device photo + calendar scan) moves from Next into Now. The first 60 seconds is the #1 moment of truth, so it can't wait | SEGMENTS_JTBD moments of truth | Decided |
+| D11 | 2026-12-08 | Year-end recap working name "Your Year Live"; trademark/conflict check before Dec 2027 launch, fallback "Your Year in Shows" | Avoid confusion with Live Nation "Year in Live" | Decided, check pending |
