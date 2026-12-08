@@ -9,3 +9,5 @@ Decisions the lead made on the founder's behalf, plus those that are waiting on 
 | D4 | 2026-12-08 | Music service: Apple Music (MusicKit). Spotify is deep-links only for now | Spotify dev-mode caps since Feb 2026 | Decided |
 | D5 | 2026-12-08 | No Gmail OAuth, no background GPS, no photo uploads for recognition. Ingestion is on-device first; Claude parsing only on user-initiated, stripped text with no retention | Privacy principle | Decided |
 | D6 | 2026-12-08 | setlist.fm licence is non-commercial; a commercial agreement is needed before public launch | Licensing risk | NEEDS FOUNDER |
+| D7 | 2026-12-08 | The `parse` Edge Function defaults to `claude-haiku-5-5`, escalating to `claude-opus-5-5` only when fixture accuracy demands it | Extraction from short, redacted text is a simple task; cost matters at scale | Decided |
+| D8 | 2026-12-08 | Architecture: one local package AftieKit (Core/Ingest/Design); Sync v2 (batched, field patches, incremental pull, tombstones); milestones M0–M14 | ARCHITECTURE.md | Decided |
