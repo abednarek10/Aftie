@@ -1,4 +1,5 @@
 #if DEBUG
+import AftieCore
 import Foundation
 
 /// In-memory server used by unit tests and SwiftUI previews. Behaves like the real backend

@@ -24,6 +24,9 @@ packages:
   Supabase:
     url: https://github.com/supabase/supabase-swift
     from: "2.20.0"
+  # Local package: AftieCore (Foundation-only logic), AftieIngest, AftieDesign (design system).
+  AftieKit:
+    path: Packages/AftieKit
 
 targets:
   Aftie:
@@ -31,8 +34,13 @@ targets:
     platform: iOS
     sources:
       - path: Aftie
-      - path: Shared
     dependencies:
+      - package: AftieKit
+        product: AftieCore
+      - package: AftieKit
+        product: AftieIngest
+      - package: AftieKit
+        product: AftieDesign
       - package: Supabase
         product: Supabase
       - target: AftieWidget
@@ -69,7 +77,11 @@ targets:
     platform: iOS
     sources:
       - path: AftieWidget
-      - path: Shared
+    dependencies:
+      - package: AftieKit
+        product: AftieCore
+      - package: AftieKit
+        product: AftieDesign
     info:
       path: AftieWidget/Info.plist
       properties:
@@ -92,6 +104,8 @@ targets:
       - path: AftieTests
     dependencies:
       - target: Aftie
+      - package: AftieKit
+        product: AftieCore
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

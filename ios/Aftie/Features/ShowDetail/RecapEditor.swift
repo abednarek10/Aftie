@@ -1,3 +1,5 @@
+import AftieCore
+import AftieDesign
 import SwiftUI
 
 /// Minimal recap edit for Stage 1: rating (1–10) + caption. Photos come in a later stage.

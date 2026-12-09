@@ -1,3 +1,5 @@
+import AftieCore
+import AftieDesign
 import SwiftUI
 
 /// Manual fallback: four fields — who, where, city, when. Works fully offline.

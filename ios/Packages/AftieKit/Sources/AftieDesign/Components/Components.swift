@@ -1,19 +1,21 @@
+import AftieCore
 import SwiftUI
 
 // MARK: - Type helpers
 
-struct Kicker: View {
+/// Small, tracked-out caps ("UP NEXT", "FESTIVAL").
+public struct Kicker: View {
     let text: String
-    var color: Color = Ink.dim
-    var size: CGFloat = 11
+    var color: Color
+    var size: CGFloat
 
-    init(_ text: String, color: Color = Ink.dim, size: CGFloat = 11) {
+    public init(_ text: String, color: Color = Ink.dim, size: CGFloat = 11) {
         self.text = text
         self.color = color
         self.size = size
     }
 
-    var body: some View {
+    public var body: some View {
         Text(text.uppercased())
             .font(Typeface.kicker(size))
             .tracking(size * 0.2)
@@ -23,28 +25,39 @@ struct Kicker: View {
 
 // MARK: - Buttons
 
-/// Tactile press: slight shrink + spring back.
-struct PressableStyle: ButtonStyle {
-    var scale: CGFloat = 0.96
+/// Tactile press: slight shrink + spring back (*Press* in the motion vocabulary).
+public struct PressableStyle: ButtonStyle {
+    var scale: CGFloat
 
-    func makeBody(configuration: Configuration) -> some View {
+    public init(scale: CGFloat = 0.96) {
+        self.scale = scale
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? scale : 1)
             .opacity(configuration.isPressed ? 0.9 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+            .animation(Motion.press, value: configuration.isPressed)
     }
 }
 
 /// The primary call to action. Ember capsule, black type.
-struct EmberButton: View {
+public struct EmberButton: View {
     let title: String
     var systemImage: String?
-    var fullWidth = false
+    var fullWidth: Bool
     let action: () -> Void
 
     @State private var taps = 0
 
-    var body: some View {
+    public init(title: String, systemImage: String? = nil, fullWidth: Bool = false, action: @escaping () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.fullWidth = fullWidth
+        self.action = action
+    }
+
+    public var body: some View {
         Button {
             taps += 1
             action()
@@ -55,22 +68,27 @@ struct EmberButton: View {
             }
             .foregroundStyle(Ink.night)
             .padding(.horizontal, 22)
-            .frame(height: 54)
+            .frame(minHeight: 54)
             .frame(maxWidth: fullWidth ? .infinity : nil)
             .background(Ink.ember, in: Capsule())
             .shadow(color: Ink.ember.opacity(0.45), radius: 18, y: 6)
         }
         .buttonStyle(PressableStyle())
-        .sensoryFeedback(.impact(weight: .medium), trigger: taps)
+        .haptic(.primary, trigger: taps)
     }
 }
 
-struct GhostButton: View {
+public struct GhostButton: View {
     let title: String
     let action: () -> Void
     @State private var taps = 0
 
-    var body: some View {
+    public init(title: String, action: @escaping () -> Void) {
+        self.title = title
+        self.action = action
+    }
+
+    public var body: some View {
         Button {
             taps += 1
             action()
@@ -79,57 +97,28 @@ struct GhostButton: View {
                 .font(.system(size: 16, weight: .bold).width(.condensed))
                 .foregroundStyle(Ink.paper)
                 .padding(.horizontal, 20)
-                .frame(height: 50)
+                .frame(minHeight: 50)
                 .overlay(Capsule().strokeBorder(Ink.paper.opacity(0.28), lineWidth: 1))
         }
         .buttonStyle(PressableStyle())
-        .sensoryFeedback(.impact(weight: .light), trigger: taps)
+        .haptic(.secondary, trigger: taps)
     }
 }
 
-// MARK: - Texture & art
-
-/// Film-grain overlay so gradients feel printed, not rendered. Deterministic, so no shimmer.
-struct Grain: View {
-    var opacity: Double = 0.07
-
-    var body: some View {
-        Canvas { ctx, size in
-            var rng = SplitMix(seed: 0xA57)
-            let count = Int(size.width * size.height / 90)
-            for _ in 0..<count {
-                let x = Double(rng.next() % 10_000) / 10_000 * size.width
-                let y = Double(rng.next() % 10_000) / 10_000 * size.height
-                let a = Double(rng.next() % 100) / 100
-                ctx.fill(Path(CGRect(x: x, y: y, width: 1, height: 1)), with: .color(.white.opacity(a)))
-            }
-        }
-        .opacity(opacity)
-        .blendMode(.overlay)
-        .allowsHitTesting(false)
-        .drawingGroup()
-    }
-}
-
-struct SplitMix {
-    private var state: UInt64
-    init(seed: UInt64) { state = seed }
-    mutating func next() -> UInt64 {
-        state &+= 0x9E3779B97F4A7C15
-        var z = state
-        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
-        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
-        return z ^ (z >> 31)
-    }
-}
+// MARK: - Art
 
 /// A show's "poster": stage-light gradient seeded by its name, grain, and a giant ghosted
 /// initial as typographic texture. No images, no network, always the same per show.
-struct PosterArt: View {
+public struct PosterArt: View {
     let seed: String
-    var showGlyph = true
+    var showGlyph: Bool
 
-    var body: some View {
+    public init(seed: String, showGlyph: Bool = true) {
+        self.seed = seed
+        self.showGlyph = showGlyph
+    }
+
+    public var body: some View {
         let poster = Poster(seed: seed)
         ZStack {
             poster.background
@@ -145,42 +134,63 @@ struct PosterArt: View {
             }
             Grain()
         }
+        .accessibilityHidden(true)
     }
 }
 
-/// "DEC / 14" calendar block for list rows.
-struct DateBlock: View {
+/// "DEC / 14" calendar block for list rows. At accessibility sizes it becomes an inline date.
+public struct DateBlock: View {
     let day: ShowDay
-    var showYear = false
+    var showYear: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    var body: some View {
+    public init(day: ShowDay, showYear: Bool = false) {
+        self.day = day
+        self.showYear = showYear
+    }
+
+    public var body: some View {
         let date = day.date(hour: 12)
-        VStack(spacing: 0) {
-            Text(date.formatted(.dateTime.month(.abbreviated)).uppercased())
-                .font(Typeface.kicker(10))
-                .tracking(1.5)
+        if dynamicTypeSize.isAccessibilitySize {
+            Text(date.formatted(.dateTime.day().month(.abbreviated).year()))
+                .type(.kicker)
                 .foregroundStyle(Ink.ember)
-            Text(date.formatted(.dateTime.day()))
-                .font(Typeface.numerals(30))
-                .foregroundStyle(Ink.paper)
-            if showYear {
-                Text(date.formatted(.dateTime.year()))
-                    .font(Typeface.kicker(9))
-                    .foregroundStyle(Ink.faint)
+        } else {
+            VStack(spacing: 0) {
+                Text(date.formatted(.dateTime.month(.abbreviated)).uppercased())
+                    .font(Typeface.kicker(10))
+                    .tracking(1.5)
+                    .foregroundStyle(Ink.ember)
+                Text(date.formatted(.dateTime.day()))
+                    .font(Typeface.numerals(30))
+                    .foregroundStyle(Ink.paper)
+                if showYear {
+                    Text(date.formatted(.dateTime.year()))
+                        .font(Typeface.kicker(9))
+                        .foregroundStyle(Ink.dim)
+                }
             }
+            .frame(width: 52)
         }
-        .frame(width: 52)
     }
 }
 
-/// Animated equalizer for empty states — the room before the band walks on.
-struct EqualizerBars: View {
-    var bars = 7
-    var color: Color = Ink.ember
+/// Animated equalizer for empty states: the room before the band walks on.
+/// Freezes on its first frame under Reduce Motion or Low Power Mode.
+public struct EqualizerBars: View {
+    var bars: Int
+    var color: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
-        TimelineView(.animation) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
+    public init(bars: Int = 7, color: Color = Ink.ember) {
+        self.bars = bars
+        self.color = color
+    }
+
+    public var body: some View {
+        let policy = MotionPolicy.current(reduceMotion: reduceMotion)
+        TimelineView(.animation(minimumInterval: nil, paused: !policy.animatesAmbient)) { ctx in
+            let t = policy.animatesAmbient ? ctx.date.timeIntervalSinceReferenceDate : 0.6
             HStack(alignment: .bottom, spacing: 5) {
                 ForEach(0..<bars, id: \.self) { i in
                     let phase = Double(i) * 0.9
@@ -196,14 +206,21 @@ struct EqualizerBars: View {
     }
 }
 
-/// Live, ticking countdown. Digits roll with numeric content transitions.
-struct CountdownDigits: View {
+/// Live, ticking countdown. Digits roll with numeric content transitions (*Roll*).
+public struct CountdownDigits: View {
     let start: ShowDay
     let end: ShowDay?
-    var size: CGFloat = 54
-    var showSeconds = true
+    var size: CGFloat
+    var showSeconds: Bool
 
-    var body: some View {
+    public init(start: ShowDay, end: ShowDay?, size: CGFloat = 54, showSeconds: Bool = true) {
+        self.start = start
+        self.end = end
+        self.size = size
+        self.showSeconds = showSeconds
+    }
+
+    public var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let target = ShowLifecycle.doors(on: start)
             if let c = Countdown.until(target, from: ctx.date), ShowDay(ctx.date) < start {
@@ -214,7 +231,9 @@ struct CountdownDigits: View {
                     if showSeconds { unit(c.seconds, "SEC") }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(c.days) days, \(c.hours) hours until the show")
+                .accessibilityLabel(CountdownSpeech.label(c))
+                .accessibilityAddTraits(.updatesFrequently)
+                .accessibilityIdentifier("countdown.digits")
             } else {
                 let display = CountdownDisplay.make(start: start, end: end, now: ctx.date)
                 HStack(alignment: .center, spacing: 10) {
@@ -223,6 +242,7 @@ struct CountdownDigits: View {
                         .font(Typeface.display(size * 0.9))
                         .foregroundStyle(Ink.paper)
                 }
+                .accessibilityIdentifier("countdown.digits")
             }
         }
     }
@@ -233,7 +253,7 @@ struct CountdownDigits: View {
                 .font(Typeface.numerals(size))
                 .foregroundStyle(Ink.paper)
                 .contentTransition(.numericText(countsDown: true))
-                .animation(.snappy, value: value)
+                .animation(Motion.roll, value: value)
             Text(label)
                 .font(Typeface.kicker(9))
                 .tracking(1.8)
@@ -242,27 +262,30 @@ struct CountdownDigits: View {
     }
 }
 
-struct PulsingDot: View {
+public struct PulsingDot: View {
     @State private var on = false
-    var body: some View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init() {}
+
+    public var body: some View {
+        let animates = MotionPolicy.current(reduceMotion: reduceMotion).animatesAmbient
         Circle()
             .fill(Ink.ember)
             .frame(width: 12, height: 12)
             .shadow(color: Ink.ember, radius: on ? 10 : 2)
             .scaleEffect(on ? 1.15 : 0.85)
-            .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: on)
-            .onAppear { on = true }
+            .animation(animates ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true) : nil, value: on)
+            .onAppear { if animates { on = true } }
+            .accessibilityHidden(true)
     }
 }
 
 /// Hairline rule, editorial style.
-struct Rule: View {
-    var body: some View {
-        Rectangle().fill(Ink.hairline).frame(height: 1)
-    }
-}
+public struct Rule: View {
+    public init() {}
 
-extension ShowDay {
-    var longText: String { date(hour: 12).formatted(.dateTime.weekday(.wide).month(.wide).day().year()) }
-    var shortText: String { date(hour: 12).formatted(.dateTime.month(.abbreviated).day().year()) }
+    public var body: some View {
+        Rectangle().fill(Ink.hairline).frame(height: 1).accessibilityHidden(true)
+    }
 }

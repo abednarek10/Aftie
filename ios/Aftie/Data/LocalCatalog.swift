@@ -1,3 +1,4 @@
+import AftieCore
 import Foundation
 import SwiftData
 

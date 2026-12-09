@@ -1,3 +1,5 @@
+import AftieCore
+import AftieDesign
 import SwiftData
 import SwiftUI
 

@@ -1,3 +1,5 @@
+import AftieCore
+import AftieDesign
 import SwiftUI
 
 /// Brand-new user. The whole screen is the prompt.

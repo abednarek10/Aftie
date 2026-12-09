@@ -27,6 +27,18 @@ jobs:
       - name: Secret scan (source)
         run: scripts/check-no-secrets.sh .
 
+  packages:
+    name: AftieKit (swift test on the macOS host)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: xcodebuild -version && swift --version
+
+      - name: swift test
+        run: swift test --package-path ios/Packages/AftieKit --parallel
+
   ios:
     name: iOS (build, unit tests, binary secret scan)
     runs-on: macos-15

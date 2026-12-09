@@ -1,3 +1,4 @@
+import AftieCore
 import Foundation
 
 /// One unit of work for the server. Persisted in the outbox (PendingMutation) until acknowledged.

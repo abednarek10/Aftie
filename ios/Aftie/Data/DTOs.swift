@@ -1,3 +1,4 @@
+import AftieCore
 import Foundation
 
 // Wire types for Supabase (snake_case, matching Postgres columns exactly).

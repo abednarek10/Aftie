@@ -1,3 +1,5 @@
+import AftieCore
+import AftieDesign
 import SwiftUI
 
 /// Add a show in under 10 seconds: type → tap → done.
