@@ -1,0 +1,21 @@
+# Network egress allowlist (NORTH_STAR guardrail: unexpected egress = 0).
+# Enforced by scripts/check-egress.sh in CI. A new host fails CI until it is added here,
+# with a reason, and ARCHITECTURE §7.5 is updated to match.
+#
+# Format: <scope> <host-glob>   # why
+#   app   hosts the iOS app (and its extensions) may call
+#   edge  hosts the Supabase Edge Functions may call (server-side, keys stay there)
+#   link  hosts that only ever open in the browser when the user taps a link (no data sent)
+
+app   *.supabase.co                 # our Supabase project (Auth, PostgREST, Edge Functions)
+
+edge  api.setlist.fm                # setlist search and setlists (Edge only; key never ships)
+edge  app.ticketmaster.com          # Ticketmaster Discovery API (Edge only)
+edge  api.anthropic.com             # `parse` fallback on user-initiated, redacted text (Edge only)
+edge  api.push.apple.com            # APNs (jobs/push-send)
+edge  api.sandbox.push.apple.com    # APNs sandbox
+
+link  www.setlist.fm                # setlist attribution link
+link  setlist.fm                    # setlist attribution link
+link  www.ticketmaster.com          # ticket links on upcoming shows
+link  ticketmaster.com              # ticket links on upcoming shows

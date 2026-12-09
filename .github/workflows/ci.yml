@@ -27,6 +27,9 @@ jobs:
       - name: Secret scan (source)
         run: scripts/check-no-secrets.sh .
 
+      - name: Egress allowlist (app + Edge Function hosts)
+        run: scripts/check-egress.sh
+
   packages:
     name: AftieKit (swift test on the macOS host)
     runs-on: macos-15
@@ -55,8 +58,11 @@ jobs:
 
       - name: Build & test
         run: |
+          # Pinned simulator: iPhone 16 on the newest runtime (falls back to any iPhone).
+          SIM=$(scripts/pick-simulator.sh "iPhone 16")
+          xcrun simctl list devices | grep "$SIM"
           cd ios
-          SIM=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          set -o pipefail
           xcodebuild test \
             -project Aftie.xcodeproj -scheme Aftie \
             -destination "id=$SIM" \
@@ -66,3 +72,22 @@ jobs:
 
       - name: Secret scan (built app binary)
         run: scripts/check-no-secrets.sh "$(find ios/build/Build/Products -name 'Aftie.app' -maxdepth 3 | head -1)"
+
+  size:
+    name: App size (Release, unsigned, < 32MB uncompressed)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate project
+        run: |
+          brew install xcodegen
+          cd ios
+          printf 'SUPABASE_URL = https:/$()/ci-placeholder.supabase.co\nSUPABASE_PUBLISHABLE_KEY = sb_publishable_ci_placeholder\n' > Config/Supabase.xcconfig
+          xcodegen
+
+      - name: Size gate
+        run: scripts/check-size.sh
+
+      - name: Secret scan (Release binary)
+        run: scripts/check-no-secrets.sh "$(find ios/build-release/Build/Products -name 'Aftie.app' -maxdepth 3 | head -1)"

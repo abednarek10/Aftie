@@ -1,4 +1,5 @@
 import AftieCore
+import Foundation
 import SwiftUI
 
 /// The ticket-stub outline (DESIGN §5.4): a rounded rectangle with two semicircle notches cut
@@ -17,6 +18,14 @@ public struct StubShape: Shape {
         self.tearWidth = tearWidth
     }
 
+    /// (cos, sin) of the i-th of `steps` points along a half turn.
+    static func unitArc(_ i: Int, of steps: Int) -> (CGFloat, CGFloat) {
+        let t: Double = Double.pi * Double(i) / Double(steps)
+        let c: Double = cos(t)
+        let s: Double = sin(t)
+        return (CGFloat(c), CGFloat(s))
+    }
+
     /// x of the perforation (the notch centres) in `rect`.
     public func tearX(in rect: CGRect) -> CGFloat {
         rect.minX + (tearWidth ?? rect.width * Self.tearFraction)
@@ -32,16 +41,16 @@ public struct StubShape: Shape {
         // Top edge, dipping into the top notch.
         p.addLine(to: CGPoint(x: x - n, y: rect.minY))
         for i in 1...steps {
-            let t = Double.pi * Double(i) / Double(steps)
-            p.addLine(to: CGPoint(x: x - n * cos(t), y: rect.minY + n * sin(t)))
+            let (c, s) = Self.unitArc(i, of: steps)
+            p.addLine(to: CGPoint(x: x - n * c, y: rect.minY + n * s))
         }
         p.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.maxY), radius: r)
         p.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.maxY), tangent2End: CGPoint(x: rect.minX, y: rect.maxY), radius: r)
         // Bottom edge (right to left), rising into the bottom notch.
         p.addLine(to: CGPoint(x: x + n, y: rect.maxY))
         for i in 1...steps {
-            let t = Double.pi * Double(i) / Double(steps)
-            p.addLine(to: CGPoint(x: x + n * cos(t), y: rect.maxY - n * sin(t)))
+            let (c, s) = Self.unitArc(i, of: steps)
+            p.addLine(to: CGPoint(x: x + n * c, y: rect.maxY - n * s))
         }
         p.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.maxY), tangent2End: CGPoint(x: rect.minX, y: rect.minY), radius: r)
         p.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.minY), radius: r)

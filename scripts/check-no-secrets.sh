@@ -5,7 +5,8 @@
 #   scripts/check-no-secrets.sh ~/Library/.../Aftie.app              # built app bundle (run in CI after build)
 #
 # Allowed: the Supabase project URL and *publishable* key (public by design; RLS is the boundary).
-# Forbidden: Supabase secret / service_role keys, the setlist.fm API key, any other API key.
+# Forbidden: Supabase secret / service_role keys, the setlist.fm, Ticketmaster and Anthropic keys,
+# APNs keys, and other common cloud/API tokens.
 set -euo pipefail
 TARGET="${1:-.}"
 SCRATCH="$(mktemp -d)"
@@ -32,7 +33,14 @@ patterns = {
     "setlist.fm key assignment": re.compile(r"SETLISTFM_API_KEY\s*[=:]\s*['\"]?[0-9a-fA-F\-]{20,}"),
     "x-api-key header in client code": re.compile(r"x-api-key\"?\s*[:=]\s*\"[0-9A-Za-z\-]{16,}"),
     "AWS key": re.compile(r"AKIA[0-9A-Z]{16}"),
-    "Private key": re.compile(r"-----BEGIN (RSA |EC )?PRIVATE KEY-----"),
+    "Private key": re.compile(r"-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+    "Anthropic API key": re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,}"),
+    "Ticketmaster key assignment": re.compile(r"(TICKETMASTER|TM)_API_KEY\s*[=:]\s*['\"]?[A-Za-z0-9]{20,}"),
+    "Google API key": re.compile(r"AIza[0-9A-Za-z_\-]{35}"),
+    "GitHub token": re.compile(r"gh[pousr]_[A-Za-z0-9]{36,}"),
+    "Slack token": re.compile(r"xox[abprs]-[A-Za-z0-9\-]{10,}"),
+    "Stripe live key": re.compile(r"[sr]k_live_[0-9A-Za-z]{20,}"),
+    "APNs auth key file": re.compile(r"AuthKey_[A-Z0-9]{10}\.p8"),
 }
 jwt = re.compile(r"eyJ[A-Za-z0-9_\-]+\.(eyJ[A-Za-z0-9_\-]+)\.[A-Za-z0-9_\-]+")
 
