@@ -22,7 +22,7 @@ let package = Package(
         .target(name: "AftieIngest", dependencies: ["AftieCore"]),
         .target(name: "AftieDesign", dependencies: ["AftieCore"]),
         .testTarget(name: "AftieCoreTests", dependencies: ["AftieCore"]),
-        .testTarget(name: "AftieIngestTests", dependencies: ["AftieIngest"]),
+        .testTarget(name: "AftieIngestTests", dependencies: ["AftieIngest", "AftieCore"]),
         .testTarget(name: "AftieDesignTests", dependencies: ["AftieDesign"]),
     ]
 )

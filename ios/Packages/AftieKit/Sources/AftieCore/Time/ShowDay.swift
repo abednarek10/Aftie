@@ -65,3 +65,18 @@ public struct ShowDay: Hashable, Comparable, Codable, Sendable, CustomStringConv
         try c.encode(iso)
     }
 }
+
+public extension ShowDay {
+    /// Days since 1970-01-01 in the proleptic Gregorian calendar, by arithmetic alone (no `Calendar`),
+    /// for hot loops such as ranking thousands of search docs. `b.dayNumber - a.dayNumber` equals
+    /// `a.days(until: b)` for any calendar without skipped days.
+    var dayNumber: Int {
+        let y = month <= 2 ? year - 1 : year
+        let era = (y >= 0 ? y : y - 399) / 400
+        let yoe = y - era * 400
+        let mp = (month + 9) % 12
+        let doy = (153 * mp + 2) / 5 + day - 1
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146_097 + doe - 719_468
+    }
+}
