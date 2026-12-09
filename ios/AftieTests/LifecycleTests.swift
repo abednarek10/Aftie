@@ -65,7 +65,10 @@ struct LifecycleTests {
 struct CountdownTests {
     @Test func breaksDownInterval() {
         let now = Date(timeIntervalSince1970: 0)
-        let offset: TimeInterval = 2 * 86_400 + 3 * 3_600 + 4 * 60 + 5
+        let days: TimeInterval = 2 * 86_400
+        let hours: TimeInterval = 3 * 3_600
+        let minutes: TimeInterval = 4 * 60
+        let offset: TimeInterval = days + hours + minutes + 5
         let c = Countdown.until(now.addingTimeInterval(offset), from: now)
         #expect(c == Countdown(days: 2, hours: 3, minutes: 4, seconds: 5))
         #expect(Countdown.until(now, from: now) == nil)
@@ -75,7 +78,8 @@ struct CountdownTests {
         let start = day("2026-11-20")
         let doors = ShowLifecycle.doors(on: start, calendar: nyc)
 
-        let farOut = CountdownDisplay.make(start: start, end: nil, now: doors.addingTimeInterval(-(3 * 86_400 + 5 * 3_600)), calendar: nyc)
+        let backOff: TimeInterval = -(3 * 86_400 + 5 * 3_600)
+        let farOut = CountdownDisplay.make(start: start, end: nil, now: doors.addingTimeInterval(backOff), calendar: nyc)
         #expect(farOut == .days(3, hours: 5))
         #expect(farOut.headline.value == "3")
 
