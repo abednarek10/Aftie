@@ -170,6 +170,13 @@ final class ShowStore {
         try? commit()
     }
 
+    /// Queue MetricKit diagnostics. They ride the outbox like everything else, but carry no user id.
+    func fileDiagnostics(_ rows: [DiagnosticRow]) {
+        guard !rows.isEmpty else { return }
+        for row in rows { try? enqueue(.diagnostic(row)) }
+        try? commit()
+    }
+
     func entry(forEventID id: UUID) -> Entry? { context.entry(forEventID: id) }
 
     func refreshWidget() {

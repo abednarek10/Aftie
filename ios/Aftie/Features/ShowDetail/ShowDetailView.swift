@@ -36,7 +36,7 @@ struct ShowDetailView: View {
         }
         .background(Ink.night.ignoresSafeArea())
         .toolbarBackground(.hidden, for: .navigationBar)
-        .sensoryFeedback(.warning, trigger: deleteTick)
+        .haptic(.warning, trigger: deleteTick)
     }
 
     @ViewBuilder
@@ -76,9 +76,10 @@ struct ShowDetailView: View {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 15, weight: .black))
                         .foregroundStyle(Ink.paper)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 44, height: 44)
                         .background(.black.opacity(0.35), in: Circle())
                 }
+                .accessibilityLabel("More")
             }
         }
         .confirmationDialog("Remove this show?", isPresented: $confirmDelete, titleVisibility: .visible) {
@@ -111,8 +112,8 @@ struct ShowDetailView: View {
             Kicker(entry.phase() == .dayOf ? "It’s today" : "Countdown", color: Ink.ember)
             CountdownDigits(start: entry.start, end: entry.end, size: 64)
             Text("Counting to ~8 PM doors, local time.")
-                .font(Typeface.serif(15, italic: true))
-                .foregroundStyle(Ink.faint)
+                .type(.serifS)
+                .foregroundStyle(Ink.dim)
         }
     }
 
@@ -123,8 +124,8 @@ struct ShowDetailView: View {
                 Kicker("Your night", color: Ink.ember)
                 if let rating = entry.rating {
                     HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text("\(rating)").font(Typeface.numerals(72)).foregroundStyle(Ink.paper)
-                        Text("/10").font(Typeface.headline(22)).foregroundStyle(Ink.faint)
+                        Text("\(rating)").type(.numeralsXL).foregroundStyle(Ink.paper)
+                        Text("/10").type(.headlineM).foregroundStyle(Ink.faint)
                     }
                 }
                 if let caption = entry.caption, !caption.isEmpty {
@@ -135,7 +136,7 @@ struct ShowDetailView: View {
                 }
                 if !entry.isRecapped {
                     Text("How was it? Rate it while it’s still ringing in your ears.")
-                        .font(Typeface.serif(19, italic: true))
+                        .type(.serifM)
                         .foregroundStyle(Ink.dim)
                         .multilineTextAlignment(.leading)
                     HStack(spacing: 6) {
@@ -157,20 +158,16 @@ struct ShowDetailView: View {
     private func setlistPanel(_ entry: Entry) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Setlist").font(Typeface.headline(28)).foregroundStyle(Ink.paper)
+                Text("Setlist").type(.headlineL).foregroundStyle(Ink.paper).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if case let .loaded(s) = setlist {
-                    Kicker("\(s.sets.reduce(0) { $0 + $1.songs.count }) songs", color: Ink.faint)
+                    Kicker("\(s.sets.reduce(0) { $0 + $1.songs.count }) songs", color: Ink.dim)
                 }
             }
             Rule()
             switch setlist {
             case .idle, .loading:
-                ForEach(0..<6, id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 4).fill(Ink.stage)
-                        .frame(width: CGFloat([180, 140, 220, 160, 120, 200][i]), height: 18)
-                }
-                .redacted(reason: .placeholder)
+                SkeletonLines(widths: [180, 140, 220, 160, 120, 200], label: "Loading the setlist")
             case .empty:
                 Text(entry.event?.isPrivate == true ? "Added by hand — no setlist on record." : "No setlist on record for this one.")
                     .font(Typeface.serif(17, italic: true)).foregroundStyle(Ink.dim)
@@ -192,7 +189,7 @@ struct ShowDetailView: View {
             }
             Spacer()
             Button(role: .destructive) { confirmDelete = true } label: {
-                Text("Remove").font(.system(size: 15, weight: .semibold)).foregroundStyle(Ink.faint)
+                Text("Remove").font(.subheadline.weight(.semibold)).foregroundStyle(Ink.dim)
             }
         }
         .padding(.top, 8)
@@ -210,7 +207,7 @@ struct ShowDetailView: View {
         setlist = .loading
         do {
             let fetched = try await store.setlist(for: event)
-            withAnimation(.smooth) {
+            withAnimation(Motion.collapse) {
                 if let fetched, !fetched.isEmpty { setlist = .loaded(fetched) } else { setlist = .empty }
             }
         } catch {
@@ -224,6 +221,7 @@ struct ShowDetailView: View {
 private struct Hero: View {
     let entry: Entry
     let phase: ShowPhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         GeometryReader { geo in
@@ -238,13 +236,15 @@ private struct Hero: View {
                         Kicker(label(phase), color: Ink.paper.opacity(0.8))
                     }
                     Text(entry.title.uppercased())
-                        .font(Typeface.display(84))
+                        .type(.displayXL)
                         .foregroundStyle(Ink.paper)
-                        .lineLimit(3)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("show.title")
                         .minimumScaleFactor(0.4)
                     if let venue = entry.event?.venue {
                         Text(venue.name)
-                            .font(Typeface.headline(22))
+                            .type(.headlineM)
                             .foregroundStyle(Ink.paper)
                         if let place = venue.place {
                             Text(place).font(.subheadline).foregroundStyle(Ink.dim)
@@ -294,13 +294,13 @@ private struct SetlistBody: View {
                         let song = item.song
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Text(String(format: "%02d", item.number))
-                                .font(Typeface.numerals(15))
-                                .foregroundStyle(Ink.faint)
-                                .frame(width: 26, alignment: .trailing)
+                                .type(.numeralsS)
+                                .foregroundStyle(Ink.dim)
+                                .frame(minWidth: 26, alignment: .trailing)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(song.name).font(Typeface.headline(20)).foregroundStyle(Ink.paper)
+                                Text(song.name).type(.headlineM).foregroundStyle(Ink.paper)
                                 if let note = song.cover.map({ "\($0) cover" }) ?? song.info {
-                                    Text(note).font(Typeface.serif(14, italic: true)).foregroundStyle(Ink.faint)
+                                    Text(note).type(.serifS).foregroundStyle(Ink.dim)
                                 }
                             }
                         }
@@ -309,7 +309,7 @@ private struct SetlistBody: View {
             }
             if let url = setlist.url.flatMap(URL.init(string:)) {
                 Link(destination: url) {
-                    Kicker("Setlist via setlist.fm ↗", color: Ink.faint, size: 10)
+                    Kicker("Setlist via setlist.fm ↗", color: Ink.dim, size: 10)
                 }
             }
         }

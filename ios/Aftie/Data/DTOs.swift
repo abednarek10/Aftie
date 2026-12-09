@@ -226,6 +226,25 @@ struct AnalyticsRow: Codable, Sendable, Equatable {
     }
 }
 
+/// One row of `client_diagnostics`: MetricKit crash, hang, CPU, disk and daily launch data.
+/// Deliberately no user id; values are shaped (see `DeviceInfo`) to pass the table's CHECKs.
+struct DiagnosticRow: Codable, Sendable, Equatable {
+    let appVersion: String
+    let osVersion: String
+    let deviceClass: String
+    /// crash | hang | cpu | disk | launch | store_recovered
+    let kind: String
+    let signature: String?
+    let payload: [String: String]
+
+    enum CodingKeys: String, CodingKey {
+        case kind, signature, payload
+        case appVersion = "app_version"
+        case osVersion = "os_version"
+        case deviceClass = "device_class"
+    }
+}
+
 // MARK: - Edge Function
 
 enum SearchMode: String, Codable, Sendable {

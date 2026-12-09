@@ -24,7 +24,7 @@ struct SignInView: View {
                     .opacity(appeared ? 1 : 0)
                     .offset(y: appeared ? 0 : 12)
                 Text("AFTIE")
-                    .font(Typeface.display(150))
+                    .type(.displayXXL)
                     .foregroundStyle(Ink.paper)
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
@@ -32,7 +32,7 @@ struct SignInView: View {
                     .opacity(appeared ? 1 : 0)
                     .offset(y: appeared ? 0 : 24)
                 Text("Every show you’ve been to. Every show you’re counting down to.")
-                    .font(Typeface.serif(22, italic: true))
+                    .type(.serifL)
                     .foregroundStyle(Ink.paper.opacity(0.88))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
@@ -53,21 +53,28 @@ struct SignInView: View {
                 .frame(height: 56)
                 .clipShape(Capsule())
                 .disabled(isWorking)
-                .overlay { if isWorking { ProgressView().tint(Ink.night) } }
-                .opacity(appeared ? 1 : 0)
+                .opacity(appeared ? (isWorking ? 0.6 : 1) : 0)
+
+                // Working state is the fader under the button, never a spinner.
+                FaderLine(isActive: isWorking)
+                    .opacity(isWorking ? 1 : 0)
+                    .padding(.horizontal, 28)
+                    .padding(.top, 10)
 
                 Text(error ?? "Private by default. Nothing leaves your phone unless you post it.")
                     .font(.footnote)
-                    .foregroundStyle(error == nil ? Ink.faint : Ink.ember)
-                    .padding(.top, 14)
+                    .foregroundStyle(error == nil ? Ink.dim : Ink.ember)
+                    .padding(.top, 4)
                     .frame(maxWidth: .infinity)
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 28)
         }
         .onAppear {
+            model.markInteractive()
             withAnimation(.spring(response: 0.9, dampingFraction: 0.8).delay(0.1)) { appeared = true }
         }
+        .haptic(.error, trigger: error)
     }
 
     private func handle(_ result: Result<ASAuthorization, Error>) {
@@ -100,9 +107,12 @@ struct SignInView: View {
 
 /// Slow-drifting stage lights.
 private struct StageLights: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
+        let animates = MotionPolicy.current(reduceMotion: reduceMotion).animatesAmbient
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !animates)) { ctx in
+            let t = animates ? ctx.date.timeIntervalSinceReferenceDate : 0
             ZStack {
                 Ink.night
                 RadialGradient(colors: [Ink.ember.opacity(0.75), .clear], center: UnitPoint(x: 0.2 + 0.08 * sin(t / 3), y: 0.08),

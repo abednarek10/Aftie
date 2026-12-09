@@ -44,6 +44,7 @@ final class SyncEngine {
     /// Overlapping callers don't start a second run: they request one more pass and await the
     /// in-flight run, so `await sync()` always returns after everything queued so far was attempted.
     func sync() async {
+        LaunchClock.shared.noteWork("sync")
         if let running {
             rerunRequested = true
             await running.value
@@ -186,9 +187,16 @@ enum SupabaseBackendErrorBridge {
 final class Connectivity {
     private(set) var isOnline = true
     private let monitor = NWPathMonitor()
+    private var started = false
     var onReconnect: (() -> Void)?
 
-    init() {
+    init() {}
+
+    /// Starts watching the network. Called after the first frame, never at launch.
+    func start() {
+        guard !started else { return }
+        started = true
+        LaunchClock.shared.noteWork("connectivity.start")
         monitor.pathUpdateHandler = { [weak self] path in
             let online = path.status == .satisfied
             Task { @MainActor in

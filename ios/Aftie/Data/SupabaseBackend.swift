@@ -72,6 +72,10 @@ final class SupabaseBackend: Backend, @unchecked Sendable {
 
             case let .track(row):
                 try await client.from("analytics_events").insert(row, returning: .minimal).execute()
+
+            case let .diagnostic(row):
+                // Insert-only table: no select grant, so never ask for the row back.
+                try await client.from("client_diagnostics").insert(row, returning: .minimal).execute()
             }
         }
     }

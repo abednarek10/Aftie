@@ -32,7 +32,8 @@ struct AddShowView: View {
                 header
                 searchField
                     .padding(.top, 18)
-                Rule().padding(.horizontal, 20).padding(.top, 6)
+                // The only sign of a search in flight: an ember sweep along the hairline. No spinner.
+                FaderLine(isActive: phase == .loading).padding(.horizontal, 20).padding(.top, 6)
                 resultsList
             }
             .background(Ink.night.ignoresSafeArea())
@@ -43,8 +44,8 @@ struct AddShowView: View {
                 }
             }
         }
-        .overlay { if let added { AddedOverlay(show: added).transition(.opacity.combined(with: .scale(scale: 1.08))) } }
-        .sensoryFeedback(.success, trigger: addedTick)
+        .overlay { if let added { AddedOverlay(show: added).transition(Motion.stampTransition) } }
+        .haptic(.success, trigger: addedTick)
         .task(id: SearchKey(q: query, status: status)) { await search() }
         .onAppear { focused = true }
     }
@@ -75,22 +76,22 @@ struct AddShowView: View {
         HStack(spacing: 10) {
             TextField("", text: $query, prompt: Text(status == .going ? "Who are you seeing?" : "Who did you see?")
                 .foregroundStyle(Ink.faint))
-                .font(Typeface.display(40))
+                .type(.displayM)
                 .foregroundStyle(Ink.paper)
                 .tint(Ink.ember)
                 .focused($focused)
+                .accessibilityIdentifier("add.search")
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.words)
                 .submitLabel(.search)
                 .onSubmit {
                     if results.isEmpty, !query.trimmed.isEmpty { path.append(ManualRoute(prefill: query.trimmed)) }
                 }
-            if phase == .loading {
-                ProgressView().tint(Ink.dim)
-            } else if !query.isEmpty {
+            if !query.isEmpty {
                 Button { query = "" } label: {
-                    Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(Ink.faint)
+                    Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(Ink.dim)
                 }
+                .accessibilityLabel("Clear")
             }
         }
         .padding(.horizontal, 20)
@@ -145,18 +146,18 @@ struct AddShowView: View {
     private var hint: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Artist, festival, or venue.")
-                .font(Typeface.serif(19, italic: true))
+                .type(.serifM)
                 .foregroundStyle(Ink.dim)
             Text(status == .going ? "Try “Fred again..” or “Primavera”." : "Add a year to narrow it down: “Phish 1997”.")
                 .font(.subheadline)
-                .foregroundStyle(Ink.faint)
+                .foregroundStyle(Ink.dim)
         }
         .padding(20)
     }
 
     private func notice(_ title: String, _ body: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(Typeface.headline(22)).foregroundStyle(Ink.paper)
+            Text(title).type(.headlineM).foregroundStyle(Ink.paper)
             Text(body).font(Typeface.serif(17, italic: true)).foregroundStyle(Ink.dim)
         }
         .padding(20)
@@ -200,10 +201,10 @@ struct AddShowView: View {
     private func celebrate(title: String, subtitle: String) {
         focused = false
         addedTick += 1
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+        withAnimation(Motion.stamp) {
             added = AddedShow(title: title, subtitle: subtitle)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) { dismiss() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.stampHold) { dismiss() }
     }
 }
 
@@ -220,7 +221,7 @@ struct StatusToggle: View {
         .padding(4)
         .background(Ink.stage, in: Capsule())
         .overlay(Capsule().strokeBorder(Ink.hairline))
-        .sensoryFeedback(.selection, trigger: status)
+        .haptic(.selection, trigger: status)
     }
 
     private func segment(_ value: EntryStatus, _ label: String) -> some View {
@@ -261,13 +262,13 @@ private struct ResultRow: View {
                         .foregroundStyle(Ink.dim)
                         .lineLimit(1)
                     if result.songCount > 0 {
-                        Kicker("\(result.songCount) songs", color: Ink.faint, size: 9)
+                        Kicker("\(result.songCount) songs", color: Ink.dim, size: 9)
                     }
                 }
                 Spacer(minLength: 8)
                 Image(systemName: alreadyAdded ? "checkmark.circle.fill" : "plus.circle")
                     .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(alreadyAdded ? Ink.faint : Ink.ember)
+                    .foregroundStyle(alreadyAdded ? Ink.dim : Ink.ember)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)

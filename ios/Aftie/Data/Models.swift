@@ -170,6 +170,12 @@ final class Entry {
         return event.headliner?.name ?? event.name
     }
 
+    /// "Venue · City" for rows, or nil when there's no venue.
+    var placeLine: String? {
+        guard let venue = event?.venue else { return nil }
+        return [venue.name, venue.city].compactMap { $0 }.joined(separator: " · ")
+    }
+
     func syncDenormalizedDates() {
         startsOn = event?.startsOn ?? startsOn
         endsOn = event?.endsOn

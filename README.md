@@ -10,15 +10,21 @@ GOING (ticket bought) → COUNTDOWN (≤30 days) → DAY-OF → RECAP (rate/capt
 
 ```
 ios/                      SwiftUI app (iOS 17+), generated with XcodeGen
-  Shared/                 Compiled into app AND widget (and Live Activities later):
-                          ShowDay, ShowLifecycle/Countdown, WidgetSnapshot, Palette
-  Aftie/App               AppModel (session, lifecycle hooks), entry point, background refresh
+  Packages/AftieKit/      Local Swift package, linked by the app and the widget:
+    AftieCore             Foundation-only: ShowDay, lifecycle/countdown, widget snapshot,
+                          rating scale, launch timeline, MetricKit shaping
+    AftieIngest           Ingestion pipeline (scaffold until M5)
+    AftieDesign           Design system: colour + Dynamic Type tokens (.type(_:)), poster,
+                          ticket stub, FaderLine/skeletons (no spinners), motion + haptics
+  Aftie/App               AppModel (session, lifecycle hooks), AppServices (deferred start),
+                          entry point, background refresh
   Aftie/Data              SwiftData models, DTOs, Backend protocol, SupabaseBackend,
                           SyncEngine (outbox), ShowStore (single write path), WidgetBridge
-  Aftie/Design            Type/colour system, poster art, grain, countdown digits, buttons
+  Aftie/Telemetry         LaunchClock (launch budget), MetricsSubscriber (MetricKit, no SDK)
   Aftie/Features          Auth, Home, AddShow (search + manual), ShowDetail (+ recap editor)
   AftieWidget/            Small + medium countdown widget
-  AftieTests/             Lifecycle/countdown tests, offline-sync acceptance tests
+  AftieTests/             Lifecycle/countdown, offline-sync and launch-path tests (hosted)
+  AftieUITests/           Launch smoke tests against the in-memory FakeBackend
 supabase/
   migrations/             Schema + RLS + catalog ingest function
   functions/events/       Edge Function: POST /events/search, POST /events/setlist
@@ -27,7 +33,10 @@ supabase/
 scripts/
   test-rls.sh             Runs the RLS proof (Supabase stack, or bare Postgres via a shim)
   check-no-secrets.sh     Fails on any privileged key in a source tree or built .app
-.github/workflows/ci.yml  Backend + iOS build/test + binary secret scan
+  check-egress.sh         Fails on any network host not in scripts/egress-allowlist.txt
+  check-size.sh           Fails if the unsigned Release .app is over 32MB uncompressed
+  pick-simulator.sh       Pins CI to iPhone 16 (falls back to any iPhone)
+.github/workflows/ci.yml  Backend + AftieKit (swift test) + iOS build/unit/UI tests + size gate
 ```
 
 ## Setup
@@ -103,8 +112,15 @@ sync(): push outbox FIFO ─► pull entries ─► merge (unsynced local edits 
 - Rejected mutations (RLS/constraint errors) are dead-lettered after 3 attempts so they can't wedge the queue.
 - Each session is persisted locally. The app opens straight to cached shows with no network.
 
+### Launch path
+Nothing heavy runs before the first frame: launch opens SwiftData and reads one UserDefaults string, so a
+returning user sees cached shows immediately. The Supabase client, auth, sync, widget refresh, connectivity,
+background refresh and MetricKit all start in `AppModel.startServices()` after the first frame. `LaunchClock`
+records process start → first frame → interactive and counts any guarded work that ran too early; the UI
+tests fail if that count isn't zero.
+
 ### Lifecycle
-`ShowLifecycle` (in `Shared/`) is a set of pure functions. `going` flips to `attended` on the day **after** `ends_on ?? starts_on`, and the client checks for this on launch, on foreground, and in the daily background refresh. With no start time available, the countdown targets **~8pm local** ("doors").
+`ShowLifecycle` (in `AftieCore`) is a set of pure functions. `going` flips to `attended` on the day **after** `ends_on ?? starts_on`, and the client checks for this on launch, on foreground, and in the daily background refresh. With no start time available, the countdown targets **~8pm local** ("doors").
 
 ### Widget
 After every local change, `WidgetBridge` writes a `WidgetSnapshot` to the App Group and calls `reloadTimelines`. The timeline has hourly entries for 48h plus exact entries at midnight and doors. The snapshot holds the next 5 shows, so the widget rolls over to the next show by itself.
@@ -135,4 +151,15 @@ node --experimental-strip-types --test supabase/functions/_shared/setlistfm_test
 scripts/check-no-secrets.sh .
 ```
 
-iOS tests: run ⌘U in Xcode, or let the CI `ios` job handle it.
+```bash
+swift test --package-path ios/Packages/AftieKit
+```
+
+```bash
+scripts/check-egress.sh
+```
+
+iOS tests: run ⌘U in Xcode (unit and UI tests), or let the CI `ios` job handle it. The UI tests launch the
+app with `-uiTesting -fakeBackend -seed:returning`, which (in Debug builds only) swaps Supabase for the
+in-memory `FakeBackend` and seeds a returning user, so they need no network or Apple ID. Use the same
+arguments in the scheme to demo the app without a backend.

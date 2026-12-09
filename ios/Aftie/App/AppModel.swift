@@ -5,6 +5,12 @@ import Observation
 import SwiftData
 
 /// App-wide state: who's signed in, and the services scoped to that user.
+///
+/// Launch path (ARCHITECTURE §2.1): `init` opens SwiftData and reads one UserDefaults string,
+/// nothing else. A returning user's store is allocated (no fetches beyond a pending count) so
+/// Home renders from cache on the first frame. Everything else (Supabase client, auth, sync,
+/// widget, connectivity, background refresh, MetricKit) starts in `startServices()`, which
+/// `RootView` calls after the first frame.
 @MainActor
 @Observable
 final class AppModel {
@@ -21,76 +27,128 @@ final class AppModel {
     private(set) var phase: Phase = .signedOut
     private(set) var store: ShowStore?
     var deepLink: DeepLink?
+    /// LaunchClock readout, exposed to UI tests through a hidden accessibility element.
+    private(set) var launchSummary = ""
 
     let container: ModelContainer
-    let auth: AuthService?
     let backend: Backend
+    let options: LaunchOptions
     let connectivity = Connectivity()
+    private let services: AppServices
+    private let defaults: UserDefaults
     private let widget = WidgetBridge()
+    @ObservationIgnored private var servicesStarted = false
+    @ObservationIgnored private var observingAuth = false
 
     private static let lastUserKey = "session.lastUserID"
 
+    /// Auth is built lazily (first sign-in tap, or `startServices()` for a signed-in user).
+    var auth: AuthService? { services.auth }
+
     /// Production init.
     convenience init() {
-        let client = AppConfig.makeClient()
-        let container: ModelContainer
-        do {
-            container = try AftieSchema.container()
-        } catch {
-            // A corrupt local cache must never brick the app: the server has everything.
-            container = try! AftieSchema.container(inMemory: true)
+        let options = LaunchOptions(arguments: ProcessInfo.processInfo.arguments)
+        #if DEBUG
+        if options.fakeBackend {
+            self.init(fakeWith: options)
+            return
         }
-        self.init(container: container, backend: SupabaseBackend(client: client), auth: AuthService(client: client))
+        #endif
+        let clients = SupabaseClientProvider()
+        self.init(
+            container: AppModel.openContainer(),
+            backend: LazyBackend { SupabaseBackend(client: clients.client) },
+            services: AppServices(clients: clients),
+            options: options,
+            defaults: .standard
+        )
     }
 
-    init(container: ModelContainer, backend: Backend, auth: AuthService?) {
+    init(container: ModelContainer, backend: Backend, services: AppServices, options: LaunchOptions = LaunchOptions(),
+         defaults: UserDefaults = .standard) {
         self.container = container
         self.backend = backend
-        self.auth = auth
+        self.services = services
+        self.options = options
+        self.defaults = defaults
 
         connectivity.onReconnect = { [weak self] in self?.store?.sync.kick() }
-
-        // Offline-first: if we have a stored session (or remember who was signed in), go straight
-        // to their cached shows. Network is never required to open the app.
-        let remembered = UserDefaults.standard.string(forKey: Self.lastUserKey).flatMap(UUID.init(uuidString:))
-        if let uid = auth?.storedUserID ?? remembered {
-            activate(uid)
+        services.metrics.onRows = { [weak self] rows in
+            guard let model = self else { return }
+            Task { @MainActor in model.store?.fileDiagnostics(rows) }
         }
 
-        if let auth {
-            Task { [weak self] in
-                for await change in auth.changes() {
-                    guard let self else { return }
-                    if change.signedOut {
-                        self.tearDown()
-                    } else if let uid = change.userID {
-                        self.activate(uid)
-                    }
-                }
+        // Offline-first: if we remember who was signed in, go straight to their cached shows.
+        // Only the remembered id is read here; the Keychain session is checked after the first frame.
+        if let uid = defaults.string(forKey: Self.lastUserKey).flatMap(UUID.init(uuidString:)) {
+            activate(uid, startWork: false)
+        }
+    }
+
+    private static func openContainer() -> ModelContainer {
+        do {
+            return try AftieSchema.container()
+        } catch {
+            // A corrupt local cache must never brick the app: the server has everything.
+            return try! AftieSchema.container(inMemory: true)
+        }
+    }
+
+    // MARK: - Launch
+
+    /// Called once from `RootView.task`, i.e. after the first frame.
+    func startServices() async {
+        guard !servicesStarted else { return }
+        servicesStarted = true
+        LaunchClock.shared.markFirstFrame()
+        await Task.yield()
+
+        connectivity.start()
+        services.metrics.register()
+
+        if case .signedIn = phase {
+            if let auth = services.auth {
+                // The Keychain session wins over the remembered id (someone else may have signed in).
+                if let uid = auth.storedUserID { activate(uid, startWork: false) }
+                observeAuth(auth)
             }
+            runSessionWork()
+        }
+    }
+
+    /// Home (or Sign in) appeared: one runloop turn later the app is interactive.
+    func markInteractive() {
+        Task { @MainActor [weak self] in
+            await Task.yield()
+            LaunchClock.shared.markInteractive()
+            self?.launchSummary = LaunchClock.shared.snapshot.summary
         }
     }
 
     // MARK: - Session
 
     func didSignIn(userID: UUID, displayName: String?) {
-        activate(userID)
+        activate(userID, startWork: true)
         store?.setDisplayNameIfProvided(displayName)
+        if let auth = services.auth { observeAuth(auth) }
     }
 
     func signOut() async {
-        await auth?.signOut()
+        await services.auth?.signOut()
         tearDown()
     }
 
-    /// Activate services for a user. Idempotent.
-    func activate(_ userID: UUID) {
-        if case .signedIn(userID) = phase, store != nil { return }
+    /// Activate services for a user. Idempotent. `startWork: false` only allocates (launch path).
+    func activate(_ userID: UUID, startWork: Bool = true) {
+        if case .signedIn(userID) = phase, store != nil {
+            if startWork { runSessionWork() }
+            return
+        }
 
         // A different person on this device: their data must not mingle with the last person's.
-        let previous = UserDefaults.standard.string(forKey: Self.lastUserKey)
+        let previous = defaults.string(forKey: Self.lastUserKey)
         if let previous, previous != userID.uuidString { wipeLocalData() }
-        UserDefaults.standard.set(userID.uuidString, forKey: Self.lastUserKey)
+        defaults.set(userID.uuidString, forKey: Self.lastUserKey)
 
         let context = container.mainContext
         let sync = SyncEngine(context: context, backend: backend)
@@ -98,15 +156,35 @@ final class AppModel {
         self.store = store
         phase = .signedIn(userID)
 
-        store.promoteFinishedShows()
-        store.refreshWidget()
-        sync.kick()
+        if startWork { runSessionWork() }
+    }
+
+    /// The per-session work that must never run before the first frame.
+    private func runSessionWork() {
+        guard let store else { return }
+        store.promoteFinishedShows() // also refreshes the widget
+        store.sync.kick()
         BackgroundRefresh.schedule()
+    }
+
+    private func observeAuth(_ auth: AuthService) {
+        guard !observingAuth else { return }
+        observingAuth = true
+        Task { [weak self] in
+            for await change in auth.changes() {
+                guard let self else { return }
+                if change.signedOut {
+                    self.tearDown()
+                } else if let uid = change.userID {
+                    self.activate(uid)
+                }
+            }
+        }
     }
 
     private func tearDown() {
         wipeLocalData()
-        UserDefaults.standard.removeObject(forKey: Self.lastUserKey)
+        defaults.removeObject(forKey: Self.lastUserKey)
         store = nil
         phase = .signedOut
     }
@@ -129,7 +207,8 @@ final class AppModel {
     // MARK: - Lifecycle hooks
 
     func onForeground() {
-        guard let store else { return }
+        // The launch-time `.active` transition is handled by startServices(), after the first frame.
+        guard servicesStarted, let store else { return }
         store.promoteFinishedShows()
         store.sync.kick()
         widget.detectNewWidgets { [weak store] family in
@@ -158,11 +237,36 @@ final class AppModel {
     }
 }
 
+#if DEBUG
+extension AppModel {
+    /// UI tests and demos: in-memory store, in-memory `FakeBackend`, no Supabase, no Keychain,
+    /// and a seeded user whose shows are already "cached" locally and on the fake server.
+    convenience init(fakeWith options: LaunchOptions) {
+        let defaults = UserDefaults(suiteName: "com.aftie.uitesting") ?? .standard
+        defaults.removePersistentDomain(forName: "com.aftie.uitesting")
+        let container = try! AftieSchema.container(inMemory: true)
+        let seed = PreviewSeed.named(options.seed)
+        self.init(
+            container: container,
+            backend: FakeBackend(seedEntries: seed.entries),
+            services: AppServices(clients: nil),
+            options: options,
+            defaults: defaults
+        )
+        if let user = seed.user {
+            activate(user, startWork: false)
+            seed.populate(container.mainContext)
+        }
+    }
+}
+#endif
+
 enum BackgroundRefresh {
     static let identifier = "com.aftie.app.refresh"
 
     /// Ask for a run shortly after local midnight-ish, when shows have "ended".
     static func schedule(now: Date = .now) {
+        LaunchClock.shared.noteWork("bgtask.schedule")
         let request = BGAppRefreshTaskRequest(identifier: identifier)
         let cal = Calendar.current
         let tomorrow = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now))!

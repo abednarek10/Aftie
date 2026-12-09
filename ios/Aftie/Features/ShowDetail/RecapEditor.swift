@@ -28,7 +28,7 @@ struct RecapEditor: View {
             }
 
             Text(entry.title.uppercased())
-                .font(Typeface.display(40))
+                .type(.displayM)
                 .foregroundStyle(Ink.paper)
                 .lineLimit(2)
                 .minimumScaleFactor(0.5)
@@ -50,7 +50,7 @@ struct RecapEditor: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .sensoryFeedback(.selection, trigger: rating)
+                .haptic(.selection, trigger: rating)
             }
 
             VStack(alignment: .leading, spacing: 8) {
@@ -62,7 +62,7 @@ struct RecapEditor: View {
                 Rule()
                 Text("Private. Only you can see this.")
                     .font(.footnote)
-                    .foregroundStyle(Ink.faint)
+                    .foregroundStyle(Ink.dim)
             }
             Spacer()
         }

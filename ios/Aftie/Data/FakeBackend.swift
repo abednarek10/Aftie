@@ -8,13 +8,18 @@ import Foundation
 actor FakeBackend: Backend {
     private(set) var pushed: [Mutation] = []
     private(set) var analytics: [AnalyticsRow] = []
+    private(set) var diagnostics: [DiagnosticRow] = []
     private var events: [UUID: EventDTO] = [:]
     private var entries: [UUID: EntryDTO] = [:]
     var isOnline = true
     var cannedResults: [SearchResultDTO] = []
 
-    init(seedEvents: [EventDTO] = []) {
+    init(seedEvents: [EventDTO] = [], seedEntries: [EntryDTO] = []) {
         for e in seedEvents { events[e.id] = e }
+        for entry in seedEntries {
+            events[entry.event.id] = entry.event
+            entries[entry.id] = entry
+        }
     }
 
     func setOnline(_ online: Bool) { isOnline = online }
@@ -52,6 +57,8 @@ actor FakeBackend: Backend {
             break
         case let .track(row):
             analytics.append(row)
+        case let .diagnostic(row):
+            diagnostics.append(row)
         }
     }
 

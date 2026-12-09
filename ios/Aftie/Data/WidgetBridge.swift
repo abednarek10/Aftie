@@ -11,6 +11,7 @@ final class WidgetBridge {
     private var lastPublished: WidgetSnapshot?
 
     func publish(from context: ModelContext, now: Date = .now) {
+        LaunchClock.shared.noteWork("widget.publish")
         let todayISO = ShowDay.today(now).iso
         var d = FetchDescriptor<Entry>(
             predicate: #Predicate { $0.statusRaw == "going" },

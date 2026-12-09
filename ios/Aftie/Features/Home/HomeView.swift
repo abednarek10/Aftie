@@ -28,7 +28,7 @@ struct HomeView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     Masthead(showCount: going.count + attended.count, pending: store.sync.pendingCount,
                              offline: !model.connectivity.isOnline)
                         .padding(.horizontal, 20)
@@ -67,7 +67,10 @@ struct HomeView: View {
             .presentationBackground(Ink.night)
             .presentationCornerRadius(28)
         }
-        .onAppear(perform: autoPresentAddIfBrandNew)
+        .onAppear {
+            model.markInteractive()
+            autoPresentAddIfBrandNew()
+        }
         .onChange(of: store.sync.lastSyncedAt) { _, _ in autoPresentAddIfBrandNew() }
         .onChange(of: model.deepLink) { _, link in
             guard let link else { return }
@@ -77,8 +80,8 @@ struct HomeView: View {
             case let .show(id): path = [id]
             }
         }
-        .animation(.spring(response: 0.5, dampingFraction: 0.85), value: going.map(\.id))
-        .animation(.spring(response: 0.5, dampingFraction: 0.85), value: attended.map(\.id))
+        .motion(Motion.settle, value: going.map(\.id))
+        .motion(Motion.settle, value: attended.map(\.id))
     }
 
     /// Brand-new user: one line of copy on the sign-in screen, then straight into adding.
@@ -102,6 +105,7 @@ struct HomeView: View {
                 UpNextHero(entry: hero)
             }
             .buttonStyle(PressableStyle(scale: 0.98))
+            .accessibilityIdentifier("home.upNext")
             .padding(.horizontal, 16)
             .padding(.top, 14)
 
@@ -142,26 +146,38 @@ struct HomeView: View {
             .padding(.horizontal, 16)
             .padding(.top, 14)
         } else {
-            let years = Dictionary(grouping: attended) { String($0.startsOn.prefix(4)) }
-            ForEach(years.keys.sorted(by: >), id: \.self) { year in
-                let shows = years[year] ?? []
+            // One pass over the already-sorted archive; each attended show is a numbered stub.
+            let total = attended.count
+            ForEach(YearSections.make(attended) { String($0.startsOn.prefix(4)) }) { section in
                 HStack(alignment: .lastTextBaseline) {
-                    Text(year)
-                        .font(Typeface.display(56))
+                    Text(section.year)
+                        .type(.displayL)
                         .foregroundStyle(Ink.paper.opacity(0.16))
+                        .accessibilityAddTraits(.isHeader)
                     Spacer()
-                    Kicker("\(shows.count) show\(shows.count == 1 ? "" : "s")", color: Ink.faint)
+                    Kicker("\(section.items.count) show\(section.items.count == 1 ? "" : "s")", color: Ink.dim)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 18)
 
-                VStack(spacing: 0) {
-                    ForEach(shows) { entry in
-                        NavigationLink(value: entry.id) { ShowRow(entry: entry) }
-                            .buttonStyle(PressableStyle(scale: 0.98))
-                        Rule().padding(.leading, 84)
+                VStack(spacing: 10) {
+                    ForEach(section.items, id: \.item.id) { numbered in
+                        let entry = numbered.item
+                        NavigationLink(value: entry.id) {
+                            StubRow(
+                                title: entry.title,
+                                place: entry.placeLine,
+                                day: entry.start,
+                                style: .attended(number: total - numbered.index),
+                                rating: entry.rating,
+                                earned: entry.event?.type == .festival ? "Festival" : nil
+                            )
+                        }
+                        .buttonStyle(PressableStyle(scale: 0.98))
+                        .accessibilityIdentifier("archive.stub")
                     }
                 }
+                .padding(.horizontal, 16)
             }
         }
     }
@@ -188,15 +204,17 @@ private struct Masthead: View {
                 if offline || pending > 0 {
                     HStack(spacing: 6) {
                         Circle().fill(offline ? Ink.faint : Ink.ember).frame(width: 6, height: 6)
-                        Kicker(offline ? "Offline · saved" : "Syncing", color: Ink.faint, size: 10)
+                        Kicker(offline ? "Offline · saved" : "Syncing", color: Ink.dim, size: 10)
                     }
                     .transition(.opacity)
                 }
             }
             HStack(alignment: .lastTextBaseline) {
                 Text("AFTIE")
-                    .font(Typeface.display(64))
+                    .type(.displayL)
                     .foregroundStyle(Ink.paper)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("home.masthead")
                 Spacer()
                 Text("No. \(showCount)")
                     .font(Typeface.serif(20, italic: true))
@@ -217,8 +235,9 @@ private struct SectionHeader: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title)
-                .font(Typeface.headline(28))
+                .type(.headlineL)
                 .foregroundStyle(Ink.paper)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
             if count > 0 {
                 Text("\(count)")
@@ -233,6 +252,7 @@ private struct SectionHeader: View {
 /// The nearest show, wearing its poster, with a live countdown.
 struct UpNextHero: View {
     let entry: Entry
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -247,9 +267,9 @@ struct UpNextHero: View {
                 }
                 Spacer(minLength: 40)
                 Text(entry.title.uppercased())
-                    .font(Typeface.display(64))
+                    .type(.displayL)
                     .foregroundStyle(Ink.paper)
-                    .lineLimit(3)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                     .minimumScaleFactor(0.45)
                     .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
                 if let venue = entry.event?.venue {
@@ -263,7 +283,7 @@ struct UpNextHero: View {
             }
             .padding(20)
         }
-        .frame(height: 440)
+        .frame(minHeight: 440, maxHeight: dynamicTypeSize.isAccessibilitySize ? nil : 440)
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(.white.opacity(0.08)))
         .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -278,7 +298,7 @@ struct ShowRow: View {
             DateBlock(day: entry.start)
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.title)
-                    .font(Typeface.headline(22))
+                    .type(.headlineM)
                     .foregroundStyle(Ink.paper)
                     .lineLimit(1)
                 if let venue = entry.event?.venue {
@@ -306,7 +326,7 @@ struct ShowRow: View {
         } else if let rating = entry.rating {
             HStack(alignment: .firstTextBaseline, spacing: 1) {
                 Text("\(rating)").font(Typeface.numerals(20)).foregroundStyle(Ink.paper)
-                Text("/10").font(.caption2.weight(.semibold)).foregroundStyle(Ink.faint)
+                Text("/10").font(.caption2.weight(.semibold)).foregroundStyle(Ink.dim)
             }
         } else {
             Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Ink.faint)

@@ -9,6 +9,8 @@ enum Mutation: Codable, Sendable, Equatable {
     case deleteEntry(id: UUID)
     case updateProfile(ProfileRow)
     case track(AnalyticsRow)
+    /// MetricKit crash/hang/launch data. Carries no user id (`client_diagnostics` has none).
+    case diagnostic(DiagnosticRow)
 
     var kind: String {
         switch self {
@@ -18,6 +20,7 @@ enum Mutation: Codable, Sendable, Equatable {
         case .deleteEntry: "deleteEntry"
         case .updateProfile: "updateProfile"
         case .track: "track"
+        case .diagnostic: "diagnostic"
         }
     }
 

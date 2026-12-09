@@ -20,7 +20,7 @@ struct FirstShowEmptyState: View {
                         .lineLimit(2)
                         .minimumScaleFactor(0.5)
                     Text("Add the next show you’ve got a ticket for — or the one you still talk about.")
-                        .font(Typeface.serif(19, italic: true))
+                        .type(.serifM)
                         .foregroundStyle(Ink.paper.opacity(0.85))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -65,7 +65,7 @@ struct EmptyCard: View {
                     .frame(height: 26)
             }
             Text(title)
-                .font(Typeface.display(40))
+                .type(.displayM)
                 .foregroundStyle(Ink.paper)
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
