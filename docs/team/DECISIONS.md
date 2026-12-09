@@ -3,7 +3,7 @@ Decisions the lead made on the founder's behalf, plus those that are waiting on 
 
 | # | Date | Decision | Why | Status |
 |---|---|---|---|---|
-| D1 | 2026-12-08 | No ads in the personal product; logging, countdown, recap, archive and export stay free | Trust > revenue (NORTH_STAR rubric); revenue comes from media, premium and affiliate | Lead decided, founder may veto |
+| D1 | 2026-12-09 | FOUNDER: no ads, ever. A paywall is allowed. Lead's scope for it: logging, countdown, the archive and export of your own data stay free (never hold someone's memories hostage). **Aftie Plus** subscription for premium value: full photo/calendar history import beyond the first year, deep stats, the deluxe Year Live, festival planner/clash tools, unlimited tour alerts, premium share-card styles | Founder decision 2026-12-09; scope per NORTH_STAR trust rubric | FOUNDER DECIDED (scope may be vetoed) |
 | D2 | 2026-12-08 | Beachhead is "The Regular" (15–60 shows/yr, multi-genre city fan); lighthouse community is jam-band archivists | SEGMENTS_JTBD | Decided |
 | D3 | 2026-12-08 | Upcoming events: Ticketmaster Discovery API (free) + JamBase (see D6) merged, deduped by MBID/venue+date | CAPABILITIES | Decided (superseded in part by D6) |
 | D4 | 2026-12-08 | Music service: Apple Music (MusicKit). Spotify is deep-links only for now | Spotify dev-mode caps since Feb 2026 | Decided |
@@ -16,3 +16,4 @@ Decisions the lead made on the founder's behalf, plus those that are waiting on 
 | D11 | 2026-12-08 | Year-end recap working name "Your Year Live"; trademark/conflict check before Dec 2027 launch, fallback "Your Year in Shows" | Avoid confusion with Live Nation "Year in Live" | Decided, check pending |
 | D12 | 2026-12-08 | Photo references sync only as the opaque PHCloudIdentifier string (so they survive a device swap); no pixels/EXIF/location ever leave the device. ARCHITECTURE §11 is superseded on this point | Lifelong means lifelong, without breaking privacy | Decided |
 | D13 | 2026-12-08 | Crowd-sourced set-time consensus counts only aggregate-opted-in users | Trust > reach | Decided |
+| D14 | 2026-12-09 | Ticketmaster key stored by the founder as Supabase secret TICKETMASTER_API_KEY | Decision 2 | Done |
