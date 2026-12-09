@@ -5,10 +5,10 @@ Decisions the lead made on the founder's behalf, plus those that are waiting on 
 |---|---|---|---|---|
 | D1 | 2026-12-08 | No ads in the personal product; logging, countdown, recap, archive and export stay free | Trust > revenue (NORTH_STAR rubric); revenue comes from media, premium and affiliate | Lead decided, founder may veto |
 | D2 | 2026-12-08 | Beachhead is "The Regular" (15–60 shows/yr, multi-genre city fan); lighthouse community is jam-band archivists | SEGMENTS_JTBD | Decided |
-| D3 | 2026-12-08 | Upcoming events: Ticketmaster Discovery API (free) as primary. JamBase (~$500–600/mo) only if coverage gaps show up in real use | CAPABILITIES; avoid spend before evidence | Decided; JamBase spend needs the founder |
+| D3 | 2026-12-08 | Upcoming events: Ticketmaster Discovery API (free) + JamBase (see D6) merged, deduped by MBID/venue+date | CAPABILITIES | Decided (superseded in part by D6) |
 | D4 | 2026-12-08 | Music service: Apple Music (MusicKit). Spotify is deep-links only for now | Spotify dev-mode caps since Feb 2026 | Decided |
 | D5 | 2026-12-08 | No Gmail OAuth, no background GPS, no photo uploads for recognition. Ingestion is on-device first; Claude parsing only on user-initiated, stripped text with no retention | Privacy principle | Decided |
-| D6 | 2026-12-08 | setlist.fm licence is non-commercial; a commercial agreement is needed before public launch | Licensing risk | NEEDS FOUNDER |
+| D6 | 2026-12-09 | Data licensing = BOTH: JamBase (~$500–600/mo, startup tier) is the commercial backbone for past and upcoming shows; ask setlist.fm for a setlist-only licence. If they decline, setlists become a live link-out (no caching) | Unblocks launch without depending on setlist.fm saying yes | FOUNDER DECIDED; founder sends outreach (drafts in docs/team/outreach/) |
 | D7 | 2026-12-08 | The `parse` Edge Function defaults to `claude-haiku-5-5`, escalating to `claude-opus-5-5` only when fixture accuracy demands it | Extraction from short, redacted text is a simple task; cost matters at scale | Decided |
 | D8 | 2026-12-08 | Architecture: one local package AftieKit (Core/Ingest/Design); Sync v2 (batched, field patches, incremental pull, tombstones); milestones M0–M14 | ARCHITECTURE.md | Decided |
 | D9 | 2026-12-08 | IA: two screens (Home + Show), no tabs; everything else is a dismissable layer. Search has one field and the date decides the status (the toggle is removed). The archive is a wall of ticket stubs. Rating is a 5-bar meter stored as 1–10 | DESIGN.md | Decided |
