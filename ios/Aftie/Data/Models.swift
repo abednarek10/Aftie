@@ -31,6 +31,9 @@ final class Venue {
     var externalIDs: [String: String]
     /// true when this row was created by the user (manual entry) and is visible only to them.
     var isPrivate: Bool
+    // V2
+    var timezone: String?
+    var rowVersion: Int64 = 0
 
     init(id: UUID = UUID(), name: String, city: String? = nil, region: String? = nil, country: String? = nil,
          lat: Double? = nil, lng: Double? = nil, externalIDs: [String: String] = [:], isPrivate: Bool) {
@@ -58,6 +61,8 @@ final class Artist {
     var name: String
     var externalIDs: [String: String]
     var isPrivate: Bool
+    // V2
+    var rowVersion: Int64 = 0
 
     init(id: UUID = UUID(), name: String, externalIDs: [String: String] = [:], isPrivate: Bool) {
         self.id = id
@@ -79,6 +84,17 @@ final class LiveEvent {
     var isPrivate: Bool
     @Relationship(deleteRule: .cascade, inverse: \LineupSlot.event)
     var lineup: [LineupSlot] = []
+    // V2
+    var startsAt: Date?
+    var doorsAt: Date?
+    var statusRaw: String = "scheduled"
+    var ticketURL: String?
+    var rowVersion: Int64 = 0
+    /// Local only: when a remote search or resolve last returned this catalog show. It keeps the show in
+    /// the on-device search index (ARCHITECTURE §2.3) and drives LRU eviction of unreferenced rows.
+    var catalogSeenAt: Date?
+    /// Local only: song count from the search result, for "23 songs" on result rows.
+    var songCount: Int = 0
 
     init(id: UUID = UUID(), type: EventType, name: String, venue: Venue?, startsOn: ShowDay, endsOn: ShowDay?,
          externalIDs: [String: String] = [:], isPrivate: Bool) {
@@ -133,6 +149,11 @@ final class Entry {
     /// Denormalized from event for fast @Query sorting (SwiftData can't sort across relationships reliably).
     var startsOn: String
     var endsOn: String?
+    // V2
+    /// Denormalised event id (ARCHITECTURE §2.2): lookups by event without a relationship predicate.
+    var eventID: UUID?
+    var rowVersion: Int64 = 0
+    var addedViaRaw: String?
 
     init(id: UUID = UUID(), userID: UUID, event: LiveEvent, status: EntryStatus, rating: Int? = nil, caption: String? = nil,
          setsSeen: [UUID] = [], isPrivate: Bool = true, createdAt: Date = .now, updatedAt: Date = .now) {
@@ -148,6 +169,7 @@ final class Entry {
         self.updatedAt = updatedAt
         self.startsOn = event.startsOn
         self.endsOn = event.endsOn
+        self.eventID = event.id
     }
 
     var status: EntryStatus {
@@ -179,6 +201,7 @@ final class Entry {
     func syncDenormalizedDates() {
         startsOn = event?.startsOn ?? startsOn
         endsOn = event?.endsOn
+        if let id = event?.id, eventID != id { eventID = id }
     }
 }
 
@@ -194,17 +217,55 @@ final class PendingMutation {
     var payload: Data
     var attempts: Int
     var lastError: String?
+    // V2
+    /// Which entry columns this mutation carries, comma-separated ("rating,caption"), or "*" for the
+    /// whole row (insert, delete). A pull never overwrites a field with a pending local change.
+    /// Empty on Stage 1 rows, which were whole-row upserts.
+    var fieldsMask: String = ""
+    /// Held back until then (a removal that can still be undone).
+    var notBefore: Date?
 
-    init(mutation: Mutation, createdAt: Date = .now) throws {
+    /// `id` doubles as the client mutation id: `apply_mutations` is idempotent on it.
+    init(mutation: Mutation, createdAt: Date = .now, notBefore: Date? = nil) throws {
         self.id = UUID()
         self.createdAt = createdAt
         self.kind = mutation.kind
         self.entryID = mutation.entryID
         self.payload = try Mutation.encoder.encode(mutation)
         self.attempts = 0
+        self.fieldsMask = mutation.fieldsMask
+        self.notBefore = notBefore
     }
 
     var mutation: Mutation? { try? Mutation.decoder.decode(Mutation.self, from: payload) }
+
+    func replace(with mutation: Mutation) throws {
+        kind = mutation.kind
+        entryID = mutation.entryID
+        payload = try Mutation.encoder.encode(mutation)
+        fieldsMask = mutation.fieldsMask
+    }
+
+    /// Entry fields this row keeps dirty: nil when it touches no entry, `["*"]` for the whole row.
+    var dirtyFields: Set<String>? {
+        guard entryID != nil else { return nil }
+        if fieldsMask.isEmpty || fieldsMask == "*" { return ["*"] }
+        return Set(fieldsMask.split(separator: ",").map(String.init))
+    }
+}
+
+/// Where incremental sync resumes (`pull_changes(since:)`). One row; local only.
+@Model
+final class SyncCursor {
+    @Attribute(.unique) var key: String
+    var since: Int64
+
+    init(key: String = SyncCursor.main, since: Int64 = 0) {
+        self.key = key
+        self.since = since
+    }
+
+    static let main = "main"
 }
 
 /// Setlists are fetched once and kept for offline viewing.
@@ -221,14 +282,3 @@ final class CachedSetlist {
     }
 }
 
-enum AftieSchema {
-    static let models: [any PersistentModel.Type] = [
-        LocalProfile.self, Venue.self, Artist.self, LiveEvent.self, LineupSlot.self,
-        Entry.self, PendingMutation.self, CachedSetlist.self,
-    ]
-
-    static func container(inMemory: Bool = false) throws -> ModelContainer {
-        let config = ModelConfiguration(isStoredInMemoryOnly: inMemory)
-        return try ModelContainer(for: Schema(models), configurations: config)
-    }
-}

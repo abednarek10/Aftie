@@ -38,6 +38,8 @@ final class AppModel {
     private let defaults: UserDefaults
     private let widget = WidgetBridge()
     @ObservationIgnored private var servicesStarted = false
+    /// The on-disk store couldn't be opened and was moved aside (reported once, as a diagnostic).
+    @ObservationIgnored var storeRecovered = false
     @ObservationIgnored private var observingAuth = false
 
     private static let lastUserKey = "session.lastUserID"
@@ -55,13 +57,15 @@ final class AppModel {
         }
         #endif
         let clients = SupabaseClientProvider()
+        let opened = AftieSchema.openRecovering()
         self.init(
-            container: AppModel.openContainer(),
+            container: opened.container,
             backend: LazyBackend { SupabaseBackend(client: clients.client) },
             services: AppServices(clients: clients),
             options: options,
             defaults: .standard
         )
+        storeRecovered = opened.recovered
     }
 
     init(container: ModelContainer, backend: Backend, services: AppServices, options: LaunchOptions = LaunchOptions(),
@@ -82,15 +86,6 @@ final class AppModel {
         // Only the remembered id is read here; the Keychain session is checked after the first frame.
         if let uid = defaults.string(forKey: Self.lastUserKey).flatMap(UUID.init(uuidString:)) {
             activate(uid, startWork: false)
-        }
-    }
-
-    private static func openContainer() -> ModelContainer {
-        do {
-            return try AftieSchema.container()
-        } catch {
-            // A corrupt local cache must never brick the app: the server has everything.
-            return try! AftieSchema.container(inMemory: true)
         }
     }
 
@@ -162,6 +157,13 @@ final class AppModel {
     /// The per-session work that must never run before the first frame.
     private func runSessionWork() {
         guard let store else { return }
+        container.mainContext.backfillEntryEventIDs() // Stage 1 rows, once, after the first frame
+        if storeRecovered {
+            storeRecovered = false
+            let ctx = MetricsSubscriber.context()
+            store.fileDiagnostics([DiagnosticRow(appVersion: ctx.appVersion, osVersion: ctx.osVersion, deviceClass: ctx.deviceClass,
+                                                 kind: "store_recovered", signature: nil, payload: [:])])
+        }
         store.promoteFinishedShows() // also refreshes the widget
         store.sync.kick()
         BackgroundRefresh.schedule()
@@ -183,6 +185,7 @@ final class AppModel {
     }
 
     private func tearDown() {
+        store?.sync.stop() // nothing may write into the store we're about to wipe
         wipeLocalData()
         defaults.removeObject(forKey: Self.lastUserKey)
         store = nil
@@ -193,6 +196,7 @@ final class AppModel {
     private func wipeLocalData() {
         let ctx = container.mainContext
         try? ctx.delete(model: PendingMutation.self)
+        try? ctx.delete(model: SyncCursor.self)
         try? ctx.delete(model: CachedSetlist.self)
         try? ctx.delete(model: Entry.self)
         try? ctx.delete(model: LineupSlot.self)
@@ -215,6 +219,11 @@ final class AppModel {
             store?.track("widget_added", ["family": family])
         }
         BackgroundRefresh.schedule()
+    }
+
+    /// The app went to the background: an open undo window closes now (DESIGN §3.11).
+    func onBackground() {
+        store?.flushRemovals()
     }
 
     /// Daily background refresh: flip finished shows to attended, sync, refresh widget.
@@ -248,7 +257,7 @@ extension AppModel {
         let seed = PreviewSeed.named(options.seed)
         self.init(
             container: container,
-            backend: FakeBackend(seedEntries: seed.entries),
+            backend: FakeBackend(seedEntries: seed.entries, catalog: seed.catalog),
             services: AppServices(clients: nil),
             options: options,
             defaults: defaults

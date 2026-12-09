@@ -27,8 +27,8 @@ struct LaunchPathTests {
             return fake
         }
         #expect(built.value == 0, "creating the backend must not build the network stack")
-        _ = try await lazy.pullEntries()
-        _ = try await lazy.pullEntries()
+        _ = try await lazy.pullChanges(since: 0, limit: 500)
+        _ = try await lazy.pullChanges(since: 0, limit: 500)
         #expect(built.value == 1)
     }
 

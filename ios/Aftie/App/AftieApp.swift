@@ -19,6 +19,7 @@ struct AftieApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { model.onForeground() }
+            if phase == .background { model.onBackground() }
         }
         .backgroundTask(.appRefresh(BackgroundRefresh.identifier)) {
             await model.backgroundRefresh()

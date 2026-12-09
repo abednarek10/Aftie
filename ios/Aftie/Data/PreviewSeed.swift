@@ -9,6 +9,8 @@ import SwiftData
 struct PreviewSeed {
     let user: UUID?
     let entries: [EntryDTO]
+    /// Shows the fake server's search knows about (UI tests add these).
+    var catalog: [CatalogEventDTO] = []
 
     static let userID = UUID(uuidString: "00000000-0000-4000-8000-0000000000A1")!
 

@@ -253,7 +253,7 @@ private struct ResultRow: View {
             HStack(spacing: 14) {
                 DateBlock(day: result.startsOn, showYear: true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(result.type == .festival ? result.name : result.artist.name)
+                    Text(result.title)
                         .font(Typeface.headline(21))
                         .foregroundStyle(Ink.paper)
                         .lineLimit(1)

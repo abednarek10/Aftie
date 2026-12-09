@@ -34,66 +34,43 @@ final class SupabaseBackend: Backend, @unchecked Sendable {
         self.client = client
     }
 
-    private let decoder: JSONDecoder = {
-        let d = JSONDecoder()
-        d.dateDecodingStrategy = .iso8601
-        return d
-    }()
+    private var decoder: JSONDecoder { WireDates.decoder }
 
-    func push(_ mutation: Mutation) async throws {
+    /// Sync v2 push: one `apply_mutations` RPC per batch (security invoker, so RLS applies).
+    func apply(_ batch: [OutboxItem]) async throws -> [MutationResult] {
         try await mapErrors {
-            switch mutation {
-            case let .upsertManualEvent(bundle):
-                if let venue = bundle.venue {
-                    try await client.from("venues").upsert(venue, onConflict: "id", returning: .minimal).execute()
-                }
-                try await client.from("artists").upsert(bundle.artist, onConflict: "id", returning: .minimal).execute()
-                try await client.from("events").upsert(bundle.event, onConflict: "id", returning: .minimal).execute()
-                // Manual events have exactly one billed artist; replace the lineup.
-                try await client.from("event_artists").delete().eq("event_id", value: bundle.event.id.uuidString).execute()
-                try await client.from("event_artists")
-                    .insert(EventArtistRow(eventID: bundle.event.id, artistID: bundle.artist.id, billingOrder: 0), returning: .minimal)
-                    .execute()
-
-            case let .deleteManualEvent(eventID):
-                // Cascades to the entry + lineup. Private rows only (RLS enforces this).
-                try await client.from("events").delete().eq("id", value: eventID.uuidString).execute()
-
-            case let .upsertEntry(row):
-                // Conflict on (user_id, event_id): if another device already added this show,
-                // last write wins and the server keeps a single entry.
-                try await client.from("entries").upsert(row, onConflict: "user_id,event_id", returning: .minimal).execute()
-
-            case let .deleteEntry(id):
-                try await client.from("entries").delete().eq("id", value: id.uuidString).execute()
-
-            case let .updateProfile(row):
-                try await client.from("profiles").update(["display_name": row.displayName]).eq("id", value: row.id.uuidString).execute()
-
-            case let .track(row):
-                try await client.from("analytics_events").insert(row, returning: .minimal).execute()
-
-            case let .diagnostic(row):
-                // Insert-only table: no select grant, so never ask for the row back.
-                try await client.from("client_diagnostics").insert(row, returning: .minimal).execute()
-            }
+            let ops = try batch.map(WireMutation.encode)
+            let data = try await client.rpc("apply_mutations", params: ApplyMutationsParams(batch: ops)).execute().data
+            return try decoder.decode(ApplyMutationsResponse.self, from: data).results
         }
     }
 
-    func pullEntries() async throws -> [EntryDTO] {
+    /// Sync v2 pull: one page of `pull_changes`.
+    func pullChanges(since: Int64, limit: Int) async throws -> ChangeSet {
         try await mapErrors {
-            try await client.from("entries").select(EntryDTO.selectQuery).execute().value
+            let data = try await client.rpc("pull_changes", params: PullChangesParams(since: since, lim: limit)).execute().data
+            return try decoder.decode(ChangeSet.self, from: data)
         }
     }
 
-    func search(_ query: String, mode: SearchMode) async throws -> [SearchResultDTO] {
+    func search(_ query: String, mode: SearchMode) async throws -> SearchPage {
         try await mapErrors {
-            let res: SearchResponseDTO = try await client.functions.invoke(
+            try await client.functions.invoke(
                 "events/search",
-                options: FunctionInvokeOptions(body: SearchRequest(q: query, mode: mode)),
+                options: FunctionInvokeOptions(body: SearchRequestV2(q: query, mode: mode)),
                 decoder: decoder
             )
-            return res.results
+        }
+    }
+
+    /// The URL was already reduced to scheme, host and path on the device (`PastedLink`).
+    func resolveURL(_ url: URL) async throws -> ResolveURLResult {
+        try await mapErrors {
+            try await client.functions.invoke(
+                "events/resolve-url",
+                options: FunctionInvokeOptions(body: ResolveURLRequest(url: url.absoluteString)),
+                decoder: decoder
+            )
         }
     }
 

@@ -40,9 +40,10 @@ final class LazyBackend: Backend, @unchecked Sendable {
         }
     }
 
-    func push(_ mutation: Mutation) async throws { try await backend.push(mutation) }
-    func pullEntries() async throws -> [EntryDTO] { try await backend.pullEntries() }
-    func search(_ query: String, mode: SearchMode) async throws -> [SearchResultDTO] { try await backend.search(query, mode: mode) }
+    func apply(_ batch: [OutboxItem]) async throws -> [MutationResult] { try await backend.apply(batch) }
+    func pullChanges(since: Int64, limit: Int) async throws -> ChangeSet { try await backend.pullChanges(since: since, limit: limit) }
+    func search(_ query: String, mode: SearchMode) async throws -> SearchPage { try await backend.search(query, mode: mode) }
+    func resolveURL(_ url: URL) async throws -> ResolveURLResult { try await backend.resolveURL(url) }
     func setlist(eventID: UUID) async throws -> SetlistDTO { try await backend.setlist(eventID: eventID) }
 }
 

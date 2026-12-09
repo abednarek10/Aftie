@@ -108,6 +108,8 @@ struct EntryRow: Codable, Sendable, Equatable {
     let caption: String?
     let setsSeen: [UUID]
     let isPrivate: Bool
+    /// How the show got here (`entry_origin`): search, manual, share, ...
+    var addedVia: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, status, rating, caption
@@ -115,6 +117,7 @@ struct EntryRow: Codable, Sendable, Equatable {
         case eventID = "event_id"
         case setsSeen = "sets_seen"
         case isPrivate = "is_private"
+        case addedVia = "added_via"
     }
 
     // Explicit nulls so clearing a rating/caption actually clears it server-side
@@ -129,6 +132,7 @@ struct EntryRow: Codable, Sendable, Equatable {
         try c.encode(caption, forKey: .caption)
         try c.encode(setsSeen, forKey: .setsSeen)
         try c.encode(isPrivate, forKey: .isPrivate)
+        try c.encodeIfPresent(addedVia, forKey: .addedVia)
     }
 }
 
@@ -249,46 +253,6 @@ struct DiagnosticRow: Codable, Sendable, Equatable {
 
 enum SearchMode: String, Codable, Sendable {
     case upcoming, past, any
-}
-
-struct SearchRequest: Encodable, Sendable {
-    let q: String
-    let mode: SearchMode
-}
-
-struct SearchResultDTO: Codable, Sendable, Identifiable, Equatable {
-    struct ArtistRef: Codable, Sendable, Equatable { let id: UUID; let name: String }
-    struct VenueRef: Codable, Sendable, Equatable {
-        let id: UUID
-        let name: String
-        let city: String?
-        let region: String?
-        let country: String?
-    }
-
-    let eventID: UUID
-    let setlistfmID: String
-    let type: EventType
-    let name: String
-    let startsOn: ShowDay
-    let artist: ArtistRef
-    let venue: VenueRef?
-    let songCount: Int
-
-    var id: UUID { eventID }
-
-    enum CodingKeys: String, CodingKey {
-        case type, name, artist, venue
-        case eventID = "event_id"
-        case setlistfmID = "setlistfm_id"
-        case startsOn = "starts_on"
-        case songCount = "song_count"
-    }
-}
-
-struct SearchResponseDTO: Codable, Sendable {
-    let results: [SearchResultDTO]
-    let cached: Bool?
 }
 
 struct SetlistDTO: Codable, Sendable, Equatable {
