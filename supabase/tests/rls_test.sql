@@ -1055,6 +1055,16 @@ select rls_test.ok(jsonb_array_length(public.claim_push_batch()) = 0, 'at most o
 select rls_test.fails($$select public.complete_push('[{"outbox_ids":[],"status":"bogus"}]'::jsonb)$$, 'complete_push refuses an unknown status');
 reset role;
 
+-- schedules (20261210000001_wave_b_cron.sql): no pg_cron/pg_net here, so the migration skipped them;
+-- the invoker exists, is service-role only, and does nothing without its Vault secrets
+select rls_test.ok(not has_function_privilege(r, 'public.jobs_invoke(text)', 'execute'), r || ' has no EXECUTE on public.jobs_invoke(text)')
+from unnest(array['anon', 'authenticated']) r;
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+select rls_test.ok(public.jobs_invoke('push-send') is null, 'jobs_invoke is a no-op without pg_net and the Vault secrets');
+select rls_test.fails($$select public.jobs_invoke('nonsense')$$, 'jobs_invoke refuses an unknown job');
+reset role;
+
 delete from auth.users where id = rls_test.id('dana');
 select rls_test.ok(not exists (select 1 from public.sync_mutation_log where user_id = rls_test.id('dana'))
                and not exists (select 1 from public.rate_buckets where user_id = rls_test.id('dana')),
