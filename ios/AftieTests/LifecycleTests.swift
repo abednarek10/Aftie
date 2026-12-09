@@ -65,7 +65,8 @@ struct LifecycleTests {
 struct CountdownTests {
     @Test func breaksDownInterval() {
         let now = Date(timeIntervalSince1970: 0)
-        let c = Countdown.until(now.addingTimeInterval(2 * 86_400 + 3 * 3_600 + 4 * 60 + 5), from: now)
+        let offset: TimeInterval = 2 * 86_400 + 3 * 3_600 + 4 * 60 + 5
+        let c = Countdown.until(now.addingTimeInterval(offset), from: now)
         #expect(c == Countdown(days: 2, hours: 3, minutes: 4, seconds: 5))
         #expect(Countdown.until(now, from: now) == nil)
     }

@@ -96,7 +96,7 @@ struct MotionTests {
             #expect(s >= last)
             last = s
         }
-        #expect(FaderMath.sweep(at: p * 3 + 0.1, period: p).start == FaderMath.sweep(at: 0.1, period: p).start)
+        #expect(abs(FaderMath.sweep(at: p * 3 + 0.1, period: p).start - FaderMath.sweep(at: 0.1, period: p).start) < 1e-9)
         #expect(FaderMath.clamp(1.7) == 1 && FaderMath.clamp(-1) == 0)
     }
 
