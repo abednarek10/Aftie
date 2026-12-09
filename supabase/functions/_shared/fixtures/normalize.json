@@ -1,0 +1,28 @@
+{
+  "_comment": "Golden cases for name normalisation. Read by normalize_test.ts; the app's Swift normaliser should pass the same cases.",
+  "names": [
+    { "in": "The Beatles", "out": "beatles" },
+    { "in": "Sigur Rós", "out": "sigur ros" },
+    { "in": "Beyoncé", "out": "beyonce" },
+    { "in": "Motörhead", "out": "motorhead" },
+    { "in": "Guns N' Roses", "out": "guns n roses" },
+    { "in": "Guns N’ Roses", "out": "guns n roses" },
+    { "in": "Simon & Garfunkel", "out": "simon and garfunkel" },
+    { "in": "  Florence + the Machine ", "out": "florence and the machine" },
+    { "in": "AC/DC", "out": "ac dc" },
+    { "in": "blink-182", "out": "blink 182" },
+    { "in": "The The", "out": "the" },
+    { "in": "RADIOHEAD", "out": "radiohead" },
+    { "in": "Ｒａｄｉｏｈｅａｄ", "out": "radiohead" },
+    { "in": "", "out": "" }
+  ],
+  "venues": [
+    { "in": "O2 Academy Brixton", "out": "academy brixton o2" },
+    { "in": "Brixton Academy", "out": "academy brixton" },
+    { "in": "The O2 Arena", "out": "o2" },
+    { "in": "Co-op Live", "out": "co op" },
+    { "in": "Madison Square Garden", "out": "garden madison square" },
+    { "in": "Royal Albert Hall", "out": "albert royal" },
+    { "in": "Théâtre du Châtelet", "out": "chatelet du" }
+  ]
+}

@@ -6,6 +6,7 @@ import {
   filterAndSort,
   mergeSetlists,
   parseQuery,
+  resolveURL,
   searchURLs,
   type SFSetlist,
   songCount,
@@ -84,4 +85,17 @@ test("searchURLs stays within setlist.fm's rate budget", () => {
   assert.equal(searchURLs("b", parseQuery("phish")).length, 2);
   assert.equal(searchURLs("b", parseQuery("bonnaroo festival 2019")).length, 3);
   assert.match(searchURLs("b", parseQuery("phish 1997"))[0], /artistName=phish&year=1997/);
+});
+
+test("resolveURL searches one night by artist, else venue + city", () => {
+  const a = new URL(resolveURL("https://api.setlist.fm/rest/1.0", { artist: "Radiohead", venue: "Heaton Park", day: "2017-07-01" })!);
+  assert.equal(a.pathname, "/rest/1.0/search/setlists");
+  assert.equal(a.searchParams.get("artistName"), "Radiohead");
+  assert.equal(a.searchParams.get("venueName"), null);
+  assert.equal(a.searchParams.get("date"), "01-07-2017");
+  const v = new URL(resolveURL("https://api.setlist.fm/rest/1.0", { venue: "Heaton Park", city: "Manchester", day: "2017-07-01" })!);
+  assert.equal(v.searchParams.get("venueName"), "Heaton Park");
+  assert.equal(v.searchParams.get("cityName"), "Manchester");
+  assert.equal(resolveURL("b", { day: "2017-07-01" }), null);
+  assert.equal(resolveURL("b", { artist: "x", day: "01-07-2017" }), null);
 });

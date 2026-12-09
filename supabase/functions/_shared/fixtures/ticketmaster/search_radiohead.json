@@ -1,0 +1,178 @@
+{
+  "_comment": "Hand-written from the public Discovery API v2 docs (events.json). Ids are made up; shapes and field names follow the docs.",
+  "_embedded": {
+    "events": [
+      {
+        "name": "Radiohead",
+        "type": "event",
+        "id": "G5vYZb2qWpU7A",
+        "test": false,
+        "url": "https://www.ticketmaster.co.uk/radiohead-manchester-01-06-2027/event/1F005F8AB1C2D3E4",
+        "locale": "en-us",
+        "images": [
+          { "ratio": "3_2", "url": "https://s1.ticketm.net/dam/a/1d1/aaaa-1d1_RETINA_PORTRAIT_3_2.jpg", "width": 640, "height": 427, "fallback": false },
+          { "ratio": "16_9", "url": "https://s1.ticketm.net/dam/a/1d1/aaaa-1d1_TABLET_LANDSCAPE_LARGE_16_9.jpg", "width": 2048, "height": 1152, "fallback": false },
+          { "ratio": "16_9", "url": "https://s1.ticketm.net/dam/a/1d1/aaaa-1d1_RETINA_PORTRAIT_16_9.jpg", "width": 640, "height": 360, "fallback": false },
+          { "ratio": "16_9", "url": "http://s1.ticketm.net/dam/a/1d1/insecure_16_9.jpg", "width": 640, "height": 360, "fallback": false }
+        ],
+        "sales": { "public": { "startDateTime": "2026-11-20T09:00:00Z", "endDateTime": "2027-06-01T18:00:00Z" } },
+        "dates": {
+          "start": { "localDate": "2027-06-01", "localTime": "20:00:00", "dateTime": "2027-06-01T19:00:00Z", "dateTBD": false, "dateTBA": false, "timeTBA": false, "noSpecificTime": false },
+          "timezone": "Europe/London",
+          "status": { "code": "onsale" },
+          "spanMultipleDays": false
+        },
+        "doorsTimes": { "localDate": "2027-06-01", "localTime": "18:30:00", "dateTime": "2027-06-01T17:30:00Z", "id": "doors-1" },
+        "classifications": [
+          { "primary": true, "segment": { "id": "KZFzniwnSyZfZ7v7nJ", "name": "Music" }, "genre": { "id": "KnvZfZ7vAeA", "name": "Rock" }, "subGenre": { "id": "KZazBEonSMnZfZ7v6F1", "name": "Pop" }, "type": { "id": "KZAyXgnZfZ7v7nI", "name": "Undefined" }, "subType": { "id": "KZFzBErXgnZfZ7v7lJ", "name": "Undefined" } }
+        ],
+        "priceRanges": [ { "type": "standard", "currency": "GBP", "min": 85.0, "max": 150.0 } ],
+        "_links": { "self": { "href": "/discovery/v2/events/G5vYZb2qWpU7A?locale=en-us" } },
+        "_embedded": {
+          "venues": [
+            {
+              "name": "Co-op Live",
+              "type": "venue",
+              "id": "KovZ9177hgV",
+              "url": "https://www.ticketmaster.co.uk/co-op-live-tickets-manchester/venue/521312",
+              "locale": "en-us",
+              "postalCode": "M11 3DU",
+              "timezone": "Europe/London",
+              "city": { "name": "Manchester" },
+              "state": { "name": "Greater Manchester", "stateCode": "GTM" },
+              "country": { "name": "Great Britain", "countryCode": "GB" },
+              "address": { "line1": "Etihad Campus" },
+              "location": { "longitude": "-2.20010", "latitude": "53.48310" }
+            }
+          ],
+          "attractions": [
+            {
+              "name": "Radiohead",
+              "type": "attraction",
+              "id": "K8vZ9171ob7",
+              "url": "https://www.ticketmaster.co.uk/radiohead-tickets/artist/763468",
+              "externalLinks": {
+                "musicbrainz": [ { "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711" } ],
+                "homepage": [ { "url": "https://www.radiohead.com/" } ]
+              },
+              "classifications": [ { "primary": true, "segment": { "name": "Music" }, "genre": { "name": "Rock" } } ]
+            },
+            {
+              "name": "Support Act",
+              "type": "attraction",
+              "id": "K8vZ917Kx9V",
+              "classifications": [ { "primary": true, "segment": { "name": "Music" }, "genre": { "name": "Alternative" } } ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "Radiohead",
+        "type": "event",
+        "id": "vvG1IZ9KBp5W9t",
+        "test": false,
+        "url": "https://www.ticketmaster.com/radiohead-new-york-new-york-06-20-2027/event/3B005F9AA1B2C3D4",
+        "images": [ { "ratio": "4_3", "url": "https://s1.ticketm.net/dam/a/1d1/bbbb_CUSTOM.jpg", "width": 305, "height": 225, "fallback": true } ],
+        "dates": {
+          "start": { "localDate": "2027-06-20", "dateTBD": false, "dateTBA": false, "timeTBA": true, "noSpecificTime": false },
+          "timezone": "America/New_York",
+          "status": { "code": "rescheduled" },
+          "spanMultipleDays": false
+        },
+        "_embedded": {
+          "venues": [
+            {
+              "name": "Madison Square Garden",
+              "id": "KovZpZA7AAEA",
+              "timezone": "America/New_York",
+              "city": { "name": "New York" },
+              "state": { "name": "New York", "stateCode": "NY" },
+              "country": { "name": "United States Of America", "countryCode": "US" },
+              "location": { "longitude": "-73.99160060", "latitude": "40.74970620" }
+            }
+          ],
+          "attractions": [
+            { "name": "Radiohead", "id": "K8vZ9171ob7", "externalLinks": { "musicbrainz": [ { "id": "A74B1B7F-71A5-4011-9441-D0B5E4122711" } ] } },
+            { "name": "Radiohead", "id": "K8vZ9171ob7" }
+          ]
+        }
+      },
+      {
+        "name": "Glastonbury Festival 2027",
+        "type": "event",
+        "id": "Z698xZu0ZaJ7K",
+        "test": false,
+        "url": "https://www.ticketmaster.co.uk/glastonbury-festival-2027/event/1F005FAA00000001",
+        "images": [],
+        "dates": {
+          "start": { "localDate": "2027-06-23", "localTime": "08:00:00", "dateTime": "2027-06-23T07:00:00Z", "dateTBD": false, "dateTBA": false, "timeTBA": false, "noSpecificTime": false },
+          "end": { "localDate": "2027-06-27", "localTime": "23:00:00", "dateTime": "2027-06-27T22:00:00Z", "approximate": false, "noSpecificTime": false },
+          "timezone": "Europe/London",
+          "status": { "code": "offsale" },
+          "spanMultipleDays": true
+        },
+        "classifications": [ { "primary": true, "segment": { "name": "Music" }, "genre": { "name": "Rock" }, "subGenre": { "name": "Alternative Rock" }, "type": { "name": "Event Style" }, "subType": { "name": "Festival" } } ],
+        "_embedded": {
+          "venues": [
+            {
+              "name": "Worthy Farm",
+              "id": "KovZ9177Wf0",
+              "timezone": "Europe/London",
+              "city": { "name": "Pilton" },
+              "country": { "name": "Great Britain", "countryCode": "GB" },
+              "location": { "longitude": "-2.5850", "latitude": "51.1550" }
+            }
+          ],
+          "attractions": [
+            { "name": "Radiohead", "id": "K8vZ9171ob7" },
+            { "name": "Other Headliner", "id": "K8vZ917Oth1" }
+          ]
+        }
+      },
+      {
+        "name": "Radiohead - Cancelled Night",
+        "type": "event",
+        "id": "G5vYZb2qWpCAN",
+        "test": false,
+        "url": "https://www.ticketmaster.de/event/radiohead-tickets/123456",
+        "dates": {
+          "start": { "localDate": "2027-07-02", "localTime": "20:00:00", "dateTime": "2027-07-02T18:00:00Z" },
+          "timezone": "Europe/Berlin",
+          "status": { "code": "canceled" }
+        },
+        "_embedded": {
+          "venues": [ { "name": "Waldbühne", "id": "Z698xZb_Z16v7eGkFy", "city": { "name": "Berlin" }, "country": { "name": "Germany", "countryCode": "DE" }, "location": { "longitude": "13.2286", "latitude": "52.5168" } } ],
+          "attractions": [ { "name": "Radiohead", "id": "K8vZ9171ob7" } ]
+        }
+      },
+      {
+        "name": "Radiohead (date to be announced)",
+        "type": "event",
+        "id": "G5vYZb2qWpTBA",
+        "test": false,
+        "dates": { "start": { "dateTBA": true, "dateTBD": false, "timeTBA": true }, "status": { "code": "onsale" } },
+        "_embedded": { "attractions": [ { "name": "Radiohead", "id": "K8vZ9171ob7" } ] }
+      },
+      {
+        "name": "TEST EVENT DO NOT BUY",
+        "type": "event",
+        "id": "vvG1TESTTEST",
+        "test": true,
+        "dates": { "start": { "localDate": "2027-01-01" }, "status": { "code": "onsale" } }
+      },
+      {
+        "name": "Radiohead",
+        "type": "event",
+        "id": "G5vYZb2qWpU7A",
+        "test": false,
+        "dates": { "start": { "localDate": "2027-06-01" }, "status": { "code": "onsale" } }
+      }
+    ]
+  },
+  "_links": {
+    "first": { "href": "/discovery/v2/events.json?page=0&size=50" },
+    "self": { "href": "/discovery/v2/events.json?size=50" },
+    "last": { "href": "/discovery/v2/events.json?page=0&size=50" }
+  },
+  "page": { "size": 50, "totalElements": 7, "totalPages": 1, "number": 0 }
+}

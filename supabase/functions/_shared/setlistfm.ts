@@ -169,6 +169,27 @@ export function filterAndSort<T extends { starts_on: string }>(rows: T[], mode: 
   return filtered.slice(0, limit);
 }
 
+/**
+ * setlist.fm search for one known night (/resolve): artist and/or venue (+ city) on a date.
+ * Null when there is nothing to search by or the day isn't yyyy-MM-dd.
+ */
+export function resolveURL(
+  base: string,
+  t: { artist?: string | null; venue?: string | null; city?: string | null; day: string },
+): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t.day ?? "");
+  if (!m || (!t.artist && !t.venue)) return null;
+  const qs = new URLSearchParams();
+  if (t.artist) qs.set("artistName", t.artist.slice(0, 120));
+  else if (t.venue) {
+    qs.set("venueName", t.venue.slice(0, 120));
+    if (t.city) qs.set("cityName", t.city.slice(0, 120));
+  }
+  qs.set("date", `${m[3]}-${m[2]}-${m[1]}`);
+  qs.set("p", "1");
+  return `${base}/search/setlists?${qs.toString()}`;
+}
+
 /** Which setlist.fm search URLs to call for a query. Kept to ≤2 calls normally (setlist.fm allows ~2 req/s). */
 export function searchURLs(base: string, q: ParsedQuery): string[] {
   const year = q.year ? `&year=${q.year}` : "";
