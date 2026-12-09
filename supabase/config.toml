@@ -24,3 +24,12 @@ secret = ""
 
 [functions.events]
 verify_jwt = true
+
+# User-initiated text parsing (ARCHITECTURE §4.3). Signed-in users only.
+[functions.parse]
+verify_jwt = true
+
+# Scheduled jobs (ARCHITECTURE §4.5). Called by pg_cron through pg_net with no user JWT; the function
+# itself checks the x-aftie-cron header against the CRON_SECRET secret and refuses everything else.
+[functions.jobs]
+verify_jwt = false

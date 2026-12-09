@@ -63,3 +63,12 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 
 "${PSQL[@]}" -t -A -f "$ROOT/supabase/tests/rls_test.sql" 2>&1 | grep -v "^$" | sed 's/^psql:[^ ]* NOTICE:  /  /'
+
+# Real-concurrency check of the pull_changes paging fix (three sessions via dblink). It commits
+# data, so it runs only here on the throwaway cluster, and only where dblink ships with the server.
+if ls "$PGBIN"/../../../../share/postgresql/*/extension/dblink.control /usr/share/postgresql/*/extension/dblink.control >/dev/null 2>&1; then
+  "${PSQL[@]}" -t -A -v conninfo="host=$TMP port=$PORT user=postgres dbname=postgres" \
+    -f "$ROOT/supabase/tests/sync_interleave_test.sql" 2>&1 | grep -v "^$" | sed 's/^psql:[^ ]* NOTICE:  /  /'
+else
+  echo "  (skipped sync_interleave_test.sql: dblink is not installed)"
+fi
