@@ -23,9 +23,9 @@ async function freshKeyPair(): Promise<{ pem: string; publicKey: CryptoKey }> {
   return { pem: `-----BEGIN ${label}-----\n${b64}\n-----END ${label}-----\n`, publicKey: kp.publicKey };
 }
 
-function b64urlDecode(s: string): Uint8Array {
+function b64urlDecode(s: string): Uint8Array<ArrayBuffer> {
   const b64 = s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4);
-  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  return new Uint8Array(Array.from(atob(b64), (c) => c.charCodeAt(0)));
 }
 
 test("signApnsJwt produces a verifiable ES256 JWT with kid, iss and iat", async () => {
