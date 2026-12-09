@@ -882,6 +882,179 @@ select public.prune_sync_v2();
 select rls_test.ok(not exists (select 1 from public.events_cache where cache_key = 'tm:search:v1:old')
                and exists (select 1 from public.events_cache where cache_key = 'sf:search:v2:stale'), 'expired Ticketmaster cache rows are deleted at once');
 
+-- ===========================================================================
+-- WAVE B (20261210000000_wave_b.sql)
+-- ===========================================================================
+
+-- Grants, checked directly (the tables behind these are revoked too, so a call test alone would not
+-- notice a loosened grant).
+select rls_test.ok(not has_function_privilege(r.role, r.fn, 'execute'), r.role || ' has no EXECUTE on ' || r.fn)
+from (select role, fn from unnest(array['anon', 'authenticated']) as role,
+      unnest(array['public.release_parse_quota(uuid)', 'public.tour_refresh_batch(integer, integer)',
+                   'public.mark_tour_checked(uuid[])', 'public.claim_push_batch(integer)', 'public.complete_push(jsonb)',
+                   'public.sync_commit_order()', 'public.sync_commit_lock_key()']) as fn) r;
+select rls_test.ok(has_function_privilege('service_role', fn, 'execute'), 'service_role may call ' || fn)
+from unnest(array['public.release_parse_quota(uuid)', 'public.tour_refresh_batch(integer, integer)',
+                  'public.mark_tour_checked(uuid[])', 'public.claim_push_batch(integer)', 'public.complete_push(jsonb)']) as fn;
+
+-- ---------------------------------------------------------------------------
+-- 1. pull_changes paging gap: versions are drawn again at commit, in commit order
+-- ---------------------------------------------------------------------------
+-- This file runs as ONE transaction (rolled back at the end), so two writers cannot really
+-- interleave here. Deferred constraint triggers fire at COMMIT, and SET CONSTRAINTS ... IMMEDIATE
+-- fires the pending ones on demand, so "commit" is simulated per writer:
+--   T1 (slow device):  patches Dana's entry A          -> provisional version vA, not committed
+--   T2 (other device): follows an artist, COMMITS      -> fire only artist_follows' trigger: vB
+--   another device pulls: under the old scheme it saw B (vB > vA) but not A, kept cursor vB, and A
+--   (vA < vB) was never delivered once T1 committed.
+--   T1 COMMITS                                         -> fire the rest: A is re-stamped above vB
+-- The test asserts the hazard exists before T1's commit (vA < vB) and is gone after it
+-- (A > vB, and pull_changes(vB) delivers A). scripts/test-rls.sh additionally runs
+-- supabase/tests/sync_interleave_test.sql, which does the same with three real sessions (dblink).
+select rls_test.ok((select count(*) from pg_trigger t
+                    where t.tgname like '%\_commit\_order' and t.tgdeferrable and t.tginitdeferred and t.tgconstraint <> 0
+                      and t.tgrelid in ('public.profiles'::regclass, 'public.user_settings'::regclass, 'public.entries'::regclass,
+                                        'public.artist_follows'::regclass, 'public.entry_photos'::regclass, 'public.sync_tombstones'::regclass,
+                                        'public.performances'::regclass, 'public.venues'::regclass, 'public.artists'::regclass,
+                                        'public.events'::regclass, 'public.event_series'::regclass)) = 11,
+  'every synced table re-stamps its rows at commit (deferred constraint trigger)');
+
+-- everything written so far "commits"
+set constraints all immediate;
+set constraints all deferred;
+select rls_test.ok(current_setting('aftie.restamping', true) is distinct from 'on', 'the re-stamp guard is switched off again after a commit');
+
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"dddddddd-0000-0000-0000-000000000004","role":"authenticated"}';
+insert into rls_test.scratch select 'gap_base', public.pull_changes(0);
+-- T1: slow write, not committed yet
+insert into rls_test.scratch select 'gap_t1', rls_test.am($$[{"id":"0d000000-0000-0000-0000-000000000040","op":"entry.patch","data":{"id":":dentry_own","fields":{"caption":"written first, committed last"}}}]$$);
+-- T2: a later write that commits first
+insert into rls_test.scratch select 'gap_t2', rls_test.am($$[{"id":"0d000000-0000-0000-0000-000000000041","op":"follow.upsert","data":{"artist_id":":opener"}}]$$);
+set constraints public.artist_follows_commit_order immediate;
+set constraints all deferred;
+insert into rls_test.scratch select 'gap_vb', to_jsonb((select row_version from public.artist_follows where artist_id = rls_test.id('opener')));
+select rls_test.ok((rls_test.s('gap_t1')->'results'->0->>'row_version')::bigint < (rls_test.s('gap_vb'))::text::bigint
+               and (select row_version from public.entries where id = rls_test.id('dentry_own')) < (rls_test.s('gap_vb'))::text::bigint,
+  'before T1 commits, its row holds a version below one another device can already see (the old paging gap)');
+-- T1 commits
+set constraints all immediate;
+set constraints all deferred;
+select rls_test.ok((select row_version from public.entries where id = rls_test.id('dentry_own')) > (rls_test.s('gap_vb'))::text::bigint,
+  'at commit the slow writer''s row is re-stamped above every version visible before it');
+insert into rls_test.scratch select 'gap_pull', public.pull_changes((rls_test.s('gap_vb'))::text::bigint);
+select rls_test.ok(exists (select 1 from jsonb_array_elements(rls_test.s('gap_pull')->'entries') e
+                           where (e->>'id')::uuid = rls_test.id('dentry_own') and e->>'caption' = 'written first, committed last')
+               and not exists (select 1 from jsonb_array_elements(rls_test.s('gap_pull')->'follows') f
+                               where (f->>'artist_id')::uuid = rls_test.id('opener')),
+  'a device holding the cursor from T2''s commit still receives T1''s change (and not T2''s again)');
+select rls_test.ok(rls_test.drain(1) = 2, 'after re-stamping, paging one row at a time still collects every live entry');
+-- deletes: the tombstone is re-stamped at commit too
+insert into rls_test.scratch select 'gap_before_delete', public.pull_changes((rls_test.s('gap_pull')->>'next')::bigint);
+select from rls_test.am($$[{"id":"0d000000-0000-0000-0000-000000000042","op":"follow.delete","data":{"artist_id":":opener"}}]$$);
+set constraints all immediate;
+set constraints all deferred;
+select rls_test.ok((select count(*) from jsonb_array_elements(public.pull_changes((rls_test.s('gap_before_delete')->>'next')::bigint)->'tombstones') t
+                    where t->>'entity' = 'artist_follow') = 1, 'a re-stamped tombstone is delivered past the previous cursor');
+update public.entries set rating = 4 where id = rls_test.id('dentry_own');
+update public.entries set rating = 5 where id = rls_test.id('dentry_own');
+reset role;
+insert into rls_test.scratch select 'gap_twice', to_jsonb((select last_value from pg_sequences where schemaname = 'public' and sequencename = 'row_version_seq'));
+set constraints all immediate;
+set constraints all deferred;
+-- one re-stamp UPDATE: the bump trigger draws a value and the SET expression draws one, i.e. 2 draws
+select rls_test.ok((select last_value from pg_sequences where schemaname = 'public' and sequencename = 'row_version_seq')
+                   - (rls_test.s('gap_twice'))::text::bigint = 2,
+  'a row written twice in one transaction is re-stamped once, and the re-stamp does not re-trigger itself');
+
+-- ---------------------------------------------------------------------------
+-- 2. parse quota release
+-- ---------------------------------------------------------------------------
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+select rls_test.ok(public.consume_parse_quota(rls_test.id('dana'), 1) and not public.consume_parse_quota(rls_test.id('dana'), 1),
+  'Dana uses her only slot');
+select public.release_parse_quota(rls_test.id('dana'));
+select rls_test.ok(public.consume_parse_quota(rls_test.id('dana'), 1), 'a released slot can be used again');
+select public.release_parse_quota(rls_test.id('dana'));
+select public.release_parse_quota(rls_test.id('dana'));
+select rls_test.ok((select count from public.parse_quota where user_id = rls_test.id('dana') and day = current_date) = 0,
+  'releasing never takes the count below zero');
+reset role;
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"ffffffff-0000-0000-0000-000000000006","role":"authenticated"}';
+select rls_test.rejects($$select public.release_parse_quota(rls_test.id('finn'))$$, 'Finn cannot refill his own parse quota');
+select rls_test.rejects($$select * from public.tour_refresh_batch()$$, 'Finn cannot call tour_refresh_batch');
+select rls_test.rejects($$select public.mark_tour_checked(array[rls_test.id('radiohead')])$$, 'Finn cannot call mark_tour_checked');
+select rls_test.rejects($$select public.claim_push_batch()$$, 'Finn cannot claim push notifications');
+select rls_test.rejects($$select public.complete_push('[]'::jsonb)$$, 'Finn cannot mark push notifications');
+select rls_test.rejects($$select * from public.tour_refresh_state$$, 'Finn cannot read tour_refresh_state');
+reset role;
+set local role anon;
+set local request.jwt.claims to '{"role":"anon"}';
+select rls_test.rejects($$select * from public.tour_refresh_state$$, 'anon cannot read tour_refresh_state');
+select rls_test.rejects($$select public.claim_push_batch()$$, 'anon cannot claim push notifications');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- 3. jobs: tour-refresh round robin and push-send claim/complete
+-- ---------------------------------------------------------------------------
+update public.user_settings set notify_tour_alerts = true where user_id = rls_test.id('dana');
+insert into public.push_tokens (user_id, token, environment) values
+  (rls_test.id('dana'), repeat('d1', 32), 'production'), (rls_test.id('dana'), repeat('d2', 32), 'sandbox');
+insert into public.notifications_outbox (user_id, kind, event_id, artist_id) values
+  (rls_test.id('dana'), 'tour_alert', rls_test.id('la'), rls_test.id('radiohead')),
+  (rls_test.id('dana'), 'tour_alert', rls_test.id('coop'), rls_test.id('radiohead'));
+insert into rls_test.scratch select 'artist_v0', to_jsonb((select row_version from public.artists where id = rls_test.id('radiohead')));
+
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+insert into rls_test.scratch select 'tr1', (select jsonb_agg(to_jsonb(b)) from public.tour_refresh_batch() b);
+select rls_test.ok((select count(*) from jsonb_array_elements(rls_test.s('tr1')) b
+                    where (b->>'artist_id')::uuid = rls_test.id('radiohead') and b->>'ticketmaster_id' = 'TMA-RADIOHEAD') = 1,
+  'tour_refresh_batch picks a followed, Ticketmaster-linked artist of a user with tour alerts on');
+select rls_test.ok(not exists (select 1 from jsonb_array_elements(coalesce(rls_test.s('tr1'), '[]')) b where b->>'ticketmaster_id' is null),
+  'tour_refresh_batch never returns an artist without a Ticketmaster id');
+select rls_test.ok(public.mark_tour_checked(array[rls_test.id('radiohead')]) = 1, 'mark_tour_checked stamps the artist');
+select rls_test.ok(not exists (select 1 from public.tour_refresh_batch() b where b.artist_id = rls_test.id('radiohead')),
+  'a checked artist is not due again within 24 hours');
+select rls_test.ok((select row_version from public.artists where id = rls_test.id('radiohead')) = (rls_test.s('artist_v0'))::text::bigint,
+  'stamping a tour check does not bump the artist''s row_version (no daily re-pull for followers)');
+update public.tour_refresh_state set checked_at = now() - interval '25 hours';
+select rls_test.ok(exists (select 1 from public.tour_refresh_batch() b where b.artist_id = rls_test.id('radiohead')), 'after 24 hours it is due again');
+select rls_test.ok(not exists (select 1 from public.tour_refresh_batch(60, 0)), 'the daily allocation caps the batch');
+
+insert into rls_test.scratch select 'push1', public.claim_push_batch();
+select rls_test.ok(jsonb_array_length(rls_test.s('push1')) = 1
+               and (rls_test.s('push1')->0->>'user_id')::uuid = rls_test.id('dana')
+               and jsonb_array_length(rls_test.s('push1')->0->'outbox_ids') = 2
+               and jsonb_array_length(rls_test.s('push1')->0->'tokens') = 2,
+  'claim_push_batch rolls a user''s queued alerts into one notification with all of her tokens');
+select rls_test.ok((select bool_and(i->>'artist' = 'Radiohead' and i ? 'venue' and i ? 'starts_on')
+                    from jsonb_array_elements(rls_test.s('push1')->0->'items') i)
+               and (rls_test.s('push1')->0->'items'->0->>'starts_on') <= (rls_test.s('push1')->0->'items'->1->>'starts_on'),
+  'claimed items carry the catalog facts to render copy, soonest first');
+select rls_test.ok(jsonb_array_length(public.claim_push_batch()) = 0, 'claimed rows are not handed out twice');
+select rls_test.ok((select complete_push->>'retry' = '2' from public.complete_push(jsonb_build_array(jsonb_build_object(
+                     'outbox_ids', rls_test.s('push1')->0->'outbox_ids', 'status', 'retry')))),
+  'a retry releases the claim');
+insert into rls_test.scratch select 'push2', public.claim_push_batch();
+select rls_test.ok(jsonb_array_length(rls_test.s('push2')) = 1, 'released rows can be claimed again');
+select rls_test.ok((select complete_push = '{"sent": 2, "retry": 0, "failed": 0, "tokens_deleted": 1}'::jsonb
+                    from public.complete_push(jsonb_build_array(jsonb_build_object(
+                      'outbox_ids', rls_test.s('push2')->0->'outbox_ids', 'status', 'sent', 'dead_tokens', jsonb_build_array(upper(repeat('d2', 32))))))),
+  'complete_push marks sent and deletes a dead token');
+select rls_test.ok((select count(*) from public.notifications_outbox where user_id = rls_test.id('dana') and status = 'sent' and sent_at is not null and claimed_at is null) = 2
+               and (select count(*) from public.push_tokens where user_id = rls_test.id('dana')) = 1, 'outbox and tokens reflect the send');
+reset role;
+insert into public.notifications_outbox (user_id, kind, event_id, artist_id)
+  select rls_test.id('dana'), 'tour_alert', id, null from public.events where id = rls_test.id('fest');
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+select rls_test.ok(jsonb_array_length(public.claim_push_batch()) = 0, 'at most one tour alert per user per day: a new alert waits');
+select rls_test.fails($$select public.complete_push('[{"outbox_ids":[],"status":"bogus"}]'::jsonb)$$, 'complete_push refuses an unknown status');
+reset role;
+
 delete from auth.users where id = rls_test.id('dana');
 select rls_test.ok(not exists (select 1 from public.sync_mutation_log where user_id = rls_test.id('dana'))
                and not exists (select 1 from public.rate_buckets where user_id = rls_test.id('dana')),
