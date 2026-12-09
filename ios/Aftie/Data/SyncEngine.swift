@@ -68,19 +68,27 @@ final class SyncEngine {
         if let running {
             rerunRequested = true
             await running.value
+            // The run may have made its last check before our request: then nobody ran it.
+            if rerunRequested, !isShutDown { await sync() }
             return
         }
-        let task = Task { await self.runPasses() }
+        // The task clears `running` itself, before anyone awaiting it resumes.
+        let task = Task {
+            await self.runPasses()
+            self.running = nil
+            self.isSyncing = false
+        }
         running = task
         isSyncing = true
         await task.value
-        running = nil
-        isSyncing = false
     }
 
     /// Waits for the run in flight, if any.
     func drain() async {
-        while let running { await running.value }
+        while let running {
+            await running.value
+            await Task.yield()
+        }
     }
 
     /// Stops syncing for good (sign-out, a torn-down test) and waits for the current run to stop.

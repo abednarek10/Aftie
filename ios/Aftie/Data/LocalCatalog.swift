@@ -35,8 +35,13 @@ extension ModelContext {
     // MARK: Sync v2 rows
 
     @discardableResult
-    func upsert(_ row: ChangeSet.VenueChange) -> Venue {
-        let v = venue(id: row.id) ?? { let v = Venue(id: row.id, name: row.name, isPrivate: row.createdBy != nil); insert(v); return v }()
+    func upsert(_ row: ChangeSet.VenueChange, lookup: MergeLookup? = nil) -> Venue {
+        let v = lookup?.venues[row.id] ?? venue(id: row.id) ?? {
+            let v = Venue(id: row.id, name: row.name, isPrivate: row.createdBy != nil)
+            insert(v)
+            return v
+        }()
+        lookup?.venues[row.id] = v
         v.name = row.name
         v.city = row.city
         v.region = row.region
@@ -51,8 +56,13 @@ extension ModelContext {
     }
 
     @discardableResult
-    func upsert(_ row: ChangeSet.ArtistChange) -> Artist {
-        let a = artist(id: row.id) ?? { let a = Artist(id: row.id, name: row.name, isPrivate: row.createdBy != nil); insert(a); return a }()
+    func upsert(_ row: ChangeSet.ArtistChange, lookup: MergeLookup? = nil) -> Artist {
+        let a = lookup?.artists[row.id] ?? artist(id: row.id) ?? {
+            let a = Artist(id: row.id, name: row.name, isPrivate: row.createdBy != nil)
+            insert(a)
+            return a
+        }()
+        lookup?.artists[row.id] = a
         a.name = row.name
         a.externalIDs = row.externalIDs
         a.isPrivate = row.createdBy != nil
@@ -61,14 +71,15 @@ extension ModelContext {
     }
 
     @discardableResult
-    func upsert(_ row: ChangeSet.EventChange) -> LiveEvent {
-        let venue = row.venueID.flatMap { self.venue(id: $0) }
-        let e = liveEvent(id: row.id) ?? {
+    func upsert(_ row: ChangeSet.EventChange, lookup: MergeLookup? = nil) -> LiveEvent {
+        let venue = row.venueID.flatMap { id in lookup?.venues[id] ?? self.venue(id: id) }
+        let e = lookup?.events[row.id] ?? liveEvent(id: row.id) ?? {
             let e = LiveEvent(id: row.id, type: row.type, name: row.name, venue: venue, startsOn: row.startsOn, endsOn: row.endsOn,
                               isPrivate: row.createdBy != nil)
             insert(e)
             return e
         }()
+        lookup?.events[row.id] = e
         e.typeRaw = row.type.rawValue
         e.name = row.name
         if row.venueID == nil || venue != nil { e.venue = venue }
@@ -82,7 +93,9 @@ extension ModelContext {
         e.ticketURL = row.ticketURL
         e.rowVersion = max(e.rowVersion, row.rowVersion)
         if let slots = row.lineup {
-            setLineup(e, slots.compactMap { slot in artist(id: slot.artistID).map { ($0, slot.billingOrder) } })
+            setLineup(e, slots.compactMap { slot in
+                (lookup?.artists[slot.artistID] ?? artist(id: slot.artistID)).map { ($0, slot.billingOrder) }
+            })
         }
         return e
     }
@@ -152,5 +165,50 @@ extension ModelContext {
         e.songCount = max(e.songCount, r.songCount)
         if let seen { e.catalogSeenAt = seen }
         return e
+    }
+}
+
+/// Prefetched rows for one merge, so a page of a thousand shows costs a handful of fetches instead
+/// of several per row.
+final class MergeLookup {
+    var venues: [UUID: Venue] = [:]
+    var artists: [UUID: Artist] = [:]
+    var events: [UUID: LiveEvent] = [:]
+    var entries: [UUID: Entry] = [:]
+    var entriesByEvent: [UUID: Entry] = [:]
+
+    init(_ context: ModelContext, page: ChangeSet) {
+        let venueIDs = Array(Set(page.venues.map(\.id)))
+        let artistIDs = Array(Set(page.artists.map(\.id)))
+        let eventIDs = Array(Set(page.events.map(\.id) + page.entries.map(\.eventID)))
+        if !venueIDs.isEmpty {
+            for v in (try? context.fetch(FetchDescriptor<Venue>(predicate: #Predicate { venueIDs.contains($0.id) }))) ?? [] {
+                venues[v.id] = v
+            }
+        }
+        if !artistIDs.isEmpty {
+            for a in (try? context.fetch(FetchDescriptor<Artist>(predicate: #Predicate { artistIDs.contains($0.id) }))) ?? [] {
+                artists[a.id] = a
+            }
+        }
+        if !eventIDs.isEmpty {
+            for e in (try? context.fetch(FetchDescriptor<LiveEvent>(predicate: #Predicate { eventIDs.contains($0.id) }))) ?? [] {
+                events[e.id] = e
+            }
+        }
+        for e in (try? context.fetch(FetchDescriptor<Entry>())) ?? [] {
+            entries[e.id] = e
+            if let ev = e.eventID ?? e.event?.id { entriesByEvent[ev] = e }
+        }
+    }
+
+    func add(_ e: Entry) {
+        entries[e.id] = e
+        if let ev = e.eventID ?? e.event?.id { entriesByEvent[ev] = e }
+    }
+
+    func remove(_ e: Entry) {
+        entries[e.id] = nil
+        if let ev = e.eventID ?? e.event?.id, entriesByEvent[ev]?.id == e.id { entriesByEvent[ev] = nil }
     }
 }

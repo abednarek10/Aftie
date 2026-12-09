@@ -44,10 +44,11 @@ enum SyncMerge {
     static func apply(_ page: ChangeSet, in context: ModelContext, cursor: Int64? = nil, sweepKeeping: Set<UUID>? = nil) throws -> MergeReport {
         var report = MergeReport()
         let dirty = dirtyFields(in: context)
+        let lookup = MergeLookup(context, page: page)
 
-        for v in page.venues { context.upsert(v) }
-        for a in page.artists { context.upsert(a) }
-        for e in page.events { context.upsert(e) }
+        for v in page.venues { context.upsert(v, lookup: lookup) }
+        for a in page.artists { context.upsert(a, lookup: lookup) }
+        for e in page.events { context.upsert(e, lookup: lookup) }
 
         var tombVersion: [UUID: Int64] = [:]
         for t in page.tombstones where t.entity == "entry" { tombVersion[t.rowID] = max(tombVersion[t.rowID] ?? 0, t.rowVersion) }
@@ -59,12 +60,13 @@ enum SyncMerge {
                 report.keptLocal += 1
                 continue
             }
-            guard let event = context.liveEvent(id: row.eventID) else { continue }
+            guard let event = lookup.events[row.eventID] ?? context.liveEvent(id: row.eventID) else { continue }
 
             // Same show added on two devices: the server kept one row. Fold our duplicate into it,
             // unless ours is still waiting to be pushed (then the server folds it and we see it next pull).
-            if let dup = context.entry(forEventID: event.id), dup.id != row.id {
+            if let dup = lookup.entriesByEvent[event.id], dup.id != row.id {
                 if (dirty[dup.id] ?? []).isEmpty {
+                    lookup.remove(dup)
                     context.delete(dup)
                     report.deleted += 1
                 } else {
@@ -74,11 +76,12 @@ enum SyncMerge {
             }
 
             let entry: Entry
-            if let existing = context.entry(id: row.id) {
+            if let existing = lookup.entries[row.id] {
                 entry = existing
             } else {
                 entry = Entry(id: row.id, userID: row.userID, event: event, status: row.status)
                 context.insert(entry)
+                lookup.add(entry)
             }
             if !d.isEmpty { report.keptLocal += 1 }
             if !d.contains(EntryField.eventID.rawValue) { entry.event = event }
@@ -98,16 +101,17 @@ enum SyncMerge {
         for t in page.tombstones {
             switch t.entity {
             case "entry":
-                guard let e = context.entry(id: t.rowID), e.rowVersion < t.rowVersion else { continue }
+                guard let e = lookup.entries[t.rowID], e.rowVersion < t.rowVersion else { continue }
                 if dirty[e.id]?.isEmpty == false {
                     report.keptLocal += 1 // a pending edit resurrects it on push
                     continue
                 }
+                lookup.remove(e)
                 context.delete(e)
                 report.deleted += 1
             case "event":
                 // A private (manual) event deleted elsewhere. Its entries have their own tombstones.
-                guard let ev = context.liveEvent(id: t.rowID), context.entry(forEventID: ev.id) == nil else { continue }
+                guard let ev = context.liveEvent(id: t.rowID), lookup.entriesByEvent[ev.id] == nil else { continue }
                 context.delete(ev)
             default:
                 continue // catalog rows the user doesn't own, follows and photos: not mirrored yet
@@ -115,8 +119,7 @@ enum SyncMerge {
         }
 
         if let keep = sweepKeeping {
-            let local = (try? context.fetch(FetchDescriptor<Entry>())) ?? []
-            for e in local where !keep.contains(e.id) && (dirty[e.id] ?? []).isEmpty {
+            for e in Array(lookup.entries.values) where !keep.contains(e.id) && (dirty[e.id] ?? []).isEmpty {
                 context.delete(e)
                 report.deleted += 1
             }
