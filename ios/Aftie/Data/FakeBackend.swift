@@ -122,7 +122,7 @@ actor FakeBackend: Backend {
 
     func apply(_ batch: [OutboxItem]) async throws -> [MutationResult] {
         guard isOnline else { throw BackendError.offline }
-        guard batch.count <= SyncEngine.batchLimit else { throw BackendError.rejected("22023 at most 100 mutations per batch") }
+        guard batch.count <= 100 else { throw BackendError.rejected("22023 at most 100 mutations per batch") }
         applyCalls += 1
         batchSizes.append(batch.count)
         var results: [MutationResult] = []

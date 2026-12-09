@@ -8,7 +8,7 @@ import Testing
 @MainActor
 @Suite("Home sections")
 struct HomeSectionsTests {
-    @Test func stillRingingIsLastWeeksUnratedShows() throws {
+    @Test func stillRingingIsLastWeeksUnratedShows() async throws {
         let phone = try Device(user: UUID(), backend: FakeBackend())
         let today = ShowDay.today()
         let fresh = try phone.store.addManual(title: "Wednesday", venueName: nil, city: nil, date: today.adding(days: -2), status: .attended)
