@@ -74,6 +74,9 @@ struct OfflineSyncTests {
         sync.merge(stale)
         #expect(entry.rating == 9)
         #expect(entry.caption == "loud")
+        // updateRecap kicked a background sync; let it finish before the in-memory container goes away.
+        await sync.sync()
+        #expect(entry.rating == 9)
     }
 
     @Test func deletesFromAnotherDeviceArrive() async throws {
