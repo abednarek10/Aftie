@@ -35,6 +35,7 @@ export interface Redacted {
 export const MAX_REDACTED_CHARS = 2000;
 
 const MARK = "\u0001";
+// deno-lint-ignore no-control-regex
 const MARK_RE = /\u0001(\d+)\u0001/g;
 
 // Things that look like numbers but are what we want the model to read.
@@ -162,6 +163,7 @@ const RULES: Rule[] = [
 export function redact(input: string, maxChars = MAX_REDACTED_CHARS): Redacted {
   const removed: Partial<Record<RedactionKind, number>> = {};
   // drop control and zero-width characters (they can split a pattern) and our marker byte
+  // deno-lint-ignore no-control-regex
   let text = input.normalize("NFKC").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F​-‏⁠﻿]/g, "");
   // links and emails go before protection, so a date inside a URL cannot shield it
   for (const rule of RULES.slice(0, 2)) text = apply(text, rule, removed);
@@ -198,6 +200,7 @@ export function leakCheck(text: string): RedactionKind[] {
     const n = m[0].replace(/\D/g, "").length;
     if (n >= 7) found.add(n >= 13 ? "card" : "phone");
   }
+  // deno-lint-ignore no-control-regex
   if (/\d{5,}/.test(p.replace(/\u0001\d+\u0001/g, ""))) found.add("number");
   return [...found];
 }

@@ -3,7 +3,7 @@
 
 export const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-aftie-intent",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
@@ -59,7 +59,7 @@ export function userIdFromAuthHeader(header: string | null | undefined, nowSecon
 
 // ---- logging: shape only, never content (ARCHITECTURE §6.3) -----------------------------------
 export interface UpstreamLog {
-  source: "setlistfm" | "ticketmaster";
+  source: "setlistfm" | "ticketmaster" | "anthropic" | "apns";
   status: number | "timeout" | "error" | "budget";
   ms: number;
 }
@@ -72,6 +72,10 @@ export interface RequestLog {
   cache?: "hit" | "miss" | "partial";
   upstream?: UpstreamLog[];
   partial?: boolean;
+  /** a short enum-like outcome code (e.g. a model stop reason or a job summary); never content */
+  outcome?: string;
+  /** counts only (jobs) */
+  counts?: Record<string, number>;
 }
 
 /** One line per request. Never pass query text, URLs, bodies, user ids or tokens in here. */
