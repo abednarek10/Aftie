@@ -494,5 +494,398 @@ select rls_test.ok(not exists (select 1 from public.user_settings where user_id 
                and not exists (select 1 from public.sync_tombstones where user_id = rls_test.id('alice')),
   'deleting an account deletes all of its Stage 2 rows');
 
+
+-- ===========================================================================
+-- SYNC V2 + EDGE PREFLIGHT (20261209000000_sync_v2.sql)
+-- Dana and Finn are fresh users; the shared catalog from above is reused.
+-- ===========================================================================
+grant usage on schema rls_test to service_role;
+grant execute on function rls_test.ok(boolean, text), rls_test.rejects(text, text), rls_test.id(text) to service_role;
+grant select on rls_test.ids to service_role;
+
+-- Expect any error at all (used for argument validation, which raises 22023).
+create function rls_test.fails(sql text, msg text) returns void language plpgsql as $$
+begin
+  begin
+    execute sql;
+  exception when others then
+    raise notice 'ok - % (rejected: %)', msg, sqlerrm;
+    return;
+  end;
+  raise exception 'FAIL: % (statement was allowed)', msg;
+end $$;
+grant execute on function rls_test.fails(text, text) to anon, authenticated, service_role;
+
+-- Results are kept across role switches here.
+create table rls_test.scratch (k text primary key, v jsonb not null);
+grant all on rls_test.scratch to authenticated, service_role;
+
+-- apply_mutations with :name placeholders for the named ids, run AS THE CALLER (security invoker).
+create function rls_test.am(batch text) returns jsonb language plpgsql as $$
+declare r record;
+begin
+  for r in select name, id from rls_test.ids order by length(name) desc loop
+    batch := replace(batch, ':' || r.name, r.id::text);
+  end loop;
+  return public.apply_mutations(batch::jsonb);
+end $$;
+grant execute on function rls_test.am(text) to anon, authenticated, service_role;
+
+-- per-op outcome: the rejection/conflict code, or 'ok'
+create function rls_test.outcomes(res jsonb) returns text[] language sql immutable as $$
+  select array(select coalesce(r.value->>'code', r.value->>'status')
+               from jsonb_array_elements(res->'results') with ordinality as r(value, n) order by r.n)
+$$;
+grant execute on function rls_test.outcomes(jsonb) to anon, authenticated, service_role;
+
+-- Pull every page from cursor 0 with a tiny page size; count the distinct live entries seen.
+create function rls_test.drain(p_lim integer) returns integer language plpgsql as $$
+declare c bigint := 0; r jsonb; ids uuid[] := '{}'; guard integer := 0;
+begin
+  loop
+    r := public.pull_changes(c, p_lim);
+    ids := ids || array(select (e->>'id')::uuid from jsonb_array_elements(r->'entries') e);
+    c := (r->>'next')::bigint;
+    guard := guard + 1;
+    exit when not (r->>'more')::boolean or guard > 100;
+  end loop;
+  return (select count(distinct x) from unnest(ids) x);
+end $$;
+grant execute on function rls_test.drain(integer) to authenticated;
+
+create function rls_test.s(k text) returns jsonb language sql stable as $$ select v from rls_test.scratch where scratch.k = s.k $$;
+grant execute on function rls_test.s(text) to anon, authenticated, service_role;
+
+-- Grants, checked directly: the service-only functions above are ALSO unusable by clients because the
+-- tables behind them are revoked, so a call-based test alone would not notice a loosened grant.
+select rls_test.ok(not has_function_privilege(r.role, r.fn, 'execute'), r.role || ' has no EXECUTE on ' || r.fn)
+from (select role, fn from unnest(array['anon', 'authenticated']) as role,
+      unnest(array['public.edge_preflight(uuid, text, text[])', 'public.take_upstream(public.catalog_source, integer)',
+                   'public.edge_route_capacity(text)', 'public.upstream_limits(public.catalog_source)',
+                   'public.catalog_card(uuid)', 'public.catalog_cards(uuid[])', 'public.catalog_by_external(text, text[])',
+                   'public.catalog_candidates(date, text, text, text, integer, integer)', 'public.prune_sync_v2()']) as fn) r;
+select rls_test.ok(has_function_privilege('service_role', fn, 'execute'), 'service_role may call ' || fn)
+from unnest(array['public.edge_preflight(uuid, text, text[])', 'public.take_upstream(public.catalog_source, integer)',
+                  'public.catalog_cards(uuid[])', 'public.catalog_by_external(text, text[])',
+                  'public.catalog_candidates(date, text, text, text, integer, integer)', 'public.prune_sync_v2()']) as fn;
+select rls_test.ok(not has_function_privilege('anon', fn, 'execute') and has_function_privilege('authenticated', fn, 'execute'),
+                   'only signed-in users may call ' || fn)
+from unnest(array['public.apply_mutations(jsonb)', 'public.pull_changes(bigint, integer)']) as fn;
+select rls_test.ok(not exists (select 1 from pg_proc p where p.oid in ('public.apply_mutations(jsonb)'::regprocedure,
+                     'public.pull_changes(bigint, integer)'::regprocedure, 'public.edge_preflight(uuid, text, text[])'::regprocedure,
+                     'public.take_upstream(public.catalog_source, integer)'::regprocedure) and p.prosecdef),
+  'the sync and preflight RPCs are SECURITY INVOKER (RLS applies to everything they touch)');
+
+insert into auth.users (id) values ('dddddddd-0000-0000-0000-000000000004'), ('ffffffff-0000-0000-0000-000000000006');
+insert into rls_test.ids values
+  ('dana',        'dddddddd-0000-0000-0000-000000000004'),
+  ('finn',        'ffffffff-0000-0000-0000-000000000006'),
+  ('dvenue',      'd1000000-0000-0000-0000-000000000001'),
+  ('dartist',     'd2000000-0000-0000-0000-000000000001'),
+  ('devent',      'd3000000-0000-0000-0000-000000000001'),
+  ('dentry_own',  'd4000000-0000-0000-0000-000000000001'),
+  ('dentry_coop', 'd4000000-0000-0000-0000-000000000002'),
+  ('dentry_la',   'd4000000-0000-0000-0000-000000000003');
+
+-- ---------------------------------------------------------------------------
+-- Dana: one batch of every kind of op
+-- ---------------------------------------------------------------------------
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"dddddddd-0000-0000-0000-000000000004","role":"authenticated"}';
+
+insert into rls_test.scratch select 'dana1', rls_test.am($$[
+  {"id":"0d000000-0000-0000-0000-000000000001","op":"manual_event.upsert","data":{
+     "venue":{"id":":dvenue","name":"Dana's Basement","city":"Leeds","created_by":":finn"},
+     "artist":{"id":":dartist","name":"Dana's Friends","created_by":":finn"},
+     "event":{"id":":devent","type":"show","name":"Basement Show","venue_id":":dvenue","starts_on":"2026-11-01","ends_on":null,"created_by":":finn"}}},
+  {"id":"0d000000-0000-0000-0000-000000000002","op":"entry.insert","data":{"id":":dentry_own","event_id":":devent","status":"attended","caption":"loud","added_via":"manual"}},
+  {"id":"0d000000-0000-0000-0000-000000000003","op":"entry.insert","data":{"id":":dentry_coop","event_id":":coop","status":"going","user_id":":finn"}},
+  {"id":"0d000000-0000-0000-0000-000000000004","op":"analytics.track","data":{"name":"show_added","properties":{"status":"going","source":"search"},"occurred_at":"2026-12-09T10:00:00Z"}},
+  {"id":"0d000000-0000-0000-0000-000000000005","op":"diagnostic.report","data":{"app_version":"1.3.0","os_version":"18.2","device_class":"iphone","kind":"hang","signature":"SyncEngine.apply"}},
+  {"id":"0d000000-0000-0000-0000-000000000006","op":"follow.upsert","data":{"artist_id":":radiohead"}},
+  {"id":"0d000000-0000-0000-0000-000000000007","op":"settings.patch","data":{"fields":{"home_city":"Leeds","home_lat":53.8,"home_lng":-1.55}}},
+  {"id":"0d000000-0000-0000-0000-000000000008","op":"entry_photo.upsert","data":{"entry_id":":dentry_own","cloud_identifier":"DANA-CLOUD-1"}},
+  {"id":"0d000000-0000-0000-0000-000000000009","op":"entry.insert","data":{"id":":dentry_la","event_id":":la","status":"going"}},
+  {"id":"0d000000-0000-0000-0000-00000000000a","op":"teleport","data":{}},
+  {"id":"not-a-uuid","op":"entry.delete","data":{"id":":dentry_own"}}
+]$$);
+select rls_test.ok(rls_test.outcomes(rls_test.s('dana1')) = array['ok','ok','ok','ok','ok','ok','ok','ok','ok','unknown_op','invalid_mutation_id'],
+  'apply_mutations returns one result per op, in order');
+select rls_test.ok((select count(*) from public.entries) = 3, 'Dana''s batch created her three entries');
+select rls_test.ok((select user_id from public.entries where id = rls_test.id('dentry_coop')) = rls_test.id('dana'),
+  'a user_id in the payload is ignored: rows are always the caller''s');
+select rls_test.ok((select created_by from public.venues where id = rls_test.id('dvenue')) = rls_test.id('dana')
+               and (select created_by from public.events where id = rls_test.id('devent')) = rls_test.id('dana'),
+  'a created_by in a manual bundle is ignored: private rows are always the caller''s');
+select rls_test.ok((select recapped_at is not null and added_via = 'manual' from public.entries where id = rls_test.id('dentry_own')),
+  'entry.insert keeps provenance and the server stamps recapped_at');
+select rls_test.ok((select (r->>'row_version')::bigint = (select row_version from public.entries where id = rls_test.id('dentry_own'))
+                    from jsonb_array_elements(rls_test.s('dana1')->'results') r where r->>'op' = 'entry.insert' and r->>'row_id' = rls_test.id('dentry_own')::text),
+  'ok results carry the row id and the new row_version');
+select rls_test.ok((select home_lat = 53.8 and home_lng = -1.6 and home_city = 'Leeds' from public.user_settings), 'settings.patch applies (and stays coarse)');
+select rls_test.ok((select count(*) from public.sync_mutation_log) = 9, 'every op except the diagnostic is in the caller''s idempotency log');
+
+-- idempotency: the same batch again (the response was lost) applies nothing twice
+insert into rls_test.scratch select 'dana1_replay', rls_test.am($$[
+  {"id":"0d000000-0000-0000-0000-000000000004","op":"analytics.track","data":{"name":"show_added","properties":{"status":"going","source":"search"},"occurred_at":"2026-12-09T10:00:00Z"}},
+  {"id":"0d000000-0000-0000-0000-000000000002","op":"entry.insert","data":{"id":":dentry_own","event_id":":devent","status":"going","caption":"changed?"}},
+  {"id":"0d000000-0000-0000-0000-00000000000a","op":"teleport","data":{}}
+]$$);
+select rls_test.ok((select bool_and((r->>'replayed')::boolean) from jsonb_array_elements(rls_test.s('dana1_replay')->'results') r),
+  'a re-sent mutation id is replayed, not re-applied');
+select rls_test.ok(rls_test.outcomes(rls_test.s('dana1_replay')) = array['ok','ok','unknown_op'], 'a replay returns the original outcome, rejections included');
+select rls_test.ok((select count(*) from public.analytics_events where name = 'show_added') = 1, 'a replayed analytics event is stored once');
+select rls_test.ok((select status = 'attended' and caption = 'loud' from public.entries where id = rls_test.id('dentry_own')), 'a replayed insert does not overwrite');
+
+-- field-level merge: device A rates, device B captions; both survive (ARCHITECTURE §5.3)
+insert into rls_test.scratch select 'dana_patches', rls_test.am($$[
+  {"id":"0d000000-0000-0000-0000-000000000010","op":"entry.patch","data":{"id":":dentry_own","fields":{"rating":8}}},
+  {"id":"0d000000-0000-0000-0000-000000000011","op":"entry.patch","data":{"id":":dentry_own","fields":{"caption":"the encore!"}}},
+  {"id":"0d000000-0000-0000-0000-000000000012","op":"entry.patch","data":{"id":":dentry_own","fields":{"user_id":":finn"}}},
+  {"id":"0d000000-0000-0000-0000-000000000013","op":"entry.patch","data":{"id":":dentry_own","fields":{"recapped_at":"2000-01-01T00:00:00Z"}}},
+  {"id":"0d000000-0000-0000-0000-000000000014","op":"entry.patch","data":{"id":":dentry_own","fields":{"rating":11}}},
+  {"id":"0d000000-0000-0000-0000-000000000015","op":"entry.patch","data":{"id":"0e000000-0000-0000-0000-0000000000ff","fields":{"rating":3}}}
+]$$);
+select rls_test.ok(rls_test.outcomes(rls_test.s('dana_patches')) = array['ok','ok','invalid_field','invalid_field','invalid','gone'],
+  'patches: field updates ok; owner/server fields refused; bad values rejected; a missing row is conflict:gone');
+select rls_test.ok((select rating = 8 and caption = 'the encore!' and status = 'attended' and user_id = rls_test.id('dana')
+                    from public.entries where id = rls_test.id('dentry_own')), 'two patches to different fields both survive');
+select rls_test.ok((select rls_test.s('dana_patches')->'results'->5->>'status') = 'conflict', 'a patch to a deleted row reports a conflict, so the client can resurrect it');
+
+-- the same show added on two devices offline: the second insert folds into the first row
+insert into rls_test.scratch select 'dana_fold', rls_test.am($$[
+  {"id":"0d000000-0000-0000-0000-000000000020","op":"entry.insert","data":{"id":"0e000000-0000-0000-0000-000000000001","event_id":":coop","status":"attended","rating":7,"is_private":false}},
+  {"id":"0d000000-0000-0000-0000-000000000021","op":"entry.insert","data":{"id":":dentry_own","event_id":":devent","rating":9}}
+]$$);
+select rls_test.ok((select rls_test.s('dana_fold')->'results'->0->>'row_id') = rls_test.id('dentry_coop')::text,
+  'a duplicate insert for the same show returns the existing row id');
+select rls_test.ok((select count(*) = 1 and bool_and(status = 'attended' and rating = 7 and is_private) from public.entries where event_id = rls_test.id('coop')),
+  'folded insert: attended beats going, non-null fields fill in, more private wins');
+select rls_test.ok((select rating from public.entries where id = rls_test.id('dentry_own')) = 9, 'an insert for an existing id becomes a patch');
+
+-- batch limits
+select rls_test.fails($$select public.apply_mutations((select jsonb_agg(jsonb_build_object('id', gen_random_uuid(), 'op', 'teleport')) from generate_series(1, 101)))$$,
+  'more than 100 mutations in one batch is refused');
+select rls_test.fails($$select public.apply_mutations('{"id":"x"}'::jsonb)$$, 'a batch must be an array');
+select rls_test.ok(rls_test.outcomes(public.apply_mutations((select jsonb_agg(jsonb_build_object('id', gen_random_uuid(), 'op', 'teleport')) from generate_series(1, 100))))
+                   = array_fill('unknown_op'::text, array[100]), 'exactly 100 mutations is accepted');
+
+-- pull: full, then incremental
+insert into rls_test.scratch select 'dana_pull0', public.pull_changes(0);
+select rls_test.ok((select jsonb_array_length(rls_test.s('dana_pull0')->'entries')) = 3, 'full pull returns all of Dana''s entries');
+select rls_test.ok((select count(*) from jsonb_array_elements(rls_test.s('dana_pull0')->'events') e
+                    where (e->>'id')::uuid in (rls_test.id('devent'), rls_test.id('coop'), rls_test.id('la'))) = 3,
+  'full pull includes the events her entries reference (private and shared)');
+select rls_test.ok((select jsonb_array_length(e->'lineup') = 2 from jsonb_array_elements(rls_test.s('dana_pull0')->'events') e
+                    where (e->>'id')::uuid = rls_test.id('coop')), 'events carry their lineup');
+select rls_test.ok((select count(*) from jsonb_array_elements(rls_test.s('dana_pull0')->'venues') v
+                    where (v->>'id')::uuid = rls_test.id('dvenue') or v->>'name' = 'Co-op Live') = 2, 'full pull includes the venues');
+select rls_test.ok((select count(*) from jsonb_array_elements(rls_test.s('dana_pull0')->'artists') a
+                    where (a->>'id')::uuid in (rls_test.id('dartist'), rls_test.id('radiohead'), rls_test.id('opener'))) = 3
+               and not exists (select 1 from jsonb_array_elements(rls_test.s('dana_pull0')->'artists') a where a ? 'tour_checked_at'),
+  'full pull includes lineup and followed artists, without service-only columns');
+select rls_test.ok(jsonb_array_length(rls_test.s('dana_pull0')->'follows') = 1 and jsonb_array_length(rls_test.s('dana_pull0')->'photos') = 1
+               and rls_test.s('dana_pull0')->'settings'->>'home_city' = 'Leeds' and rls_test.s('dana_pull0')->'profile' is not null,
+  'full pull includes follows, photo references, settings and profile');
+select rls_test.ok((rls_test.s('dana_pull0')->>'more')::boolean = false and (rls_test.s('dana_pull0')->>'resync')::boolean = false,
+  'a small archive fits in one page');
+
+insert into rls_test.scratch select 'dana_pull1', public.pull_changes((rls_test.s('dana_pull0')->>'next')::bigint);
+select rls_test.ok(jsonb_array_length(rls_test.s('dana_pull1')->'entries') = 0 and jsonb_array_length(rls_test.s('dana_pull1')->'events') = 0
+               and (rls_test.s('dana_pull1')->>'next') = (rls_test.s('dana_pull0')->>'next'), 'pulling again with the cursor returns nothing new');
+
+insert into rls_test.scratch select 'dana_patch_coop', rls_test.am($$[{"id":"0d000000-0000-0000-0000-000000000030","op":"entry.patch","data":{"id":":dentry_coop","fields":{"caption":"front row"}}}]$$);
+insert into rls_test.scratch select 'dana_pull2', public.pull_changes((rls_test.s('dana_pull0')->>'next')::bigint);
+select rls_test.ok(jsonb_array_length(rls_test.s('dana_pull2')->'entries') = 1
+               and (rls_test.s('dana_pull2')->'entries'->0->>'id')::uuid = rls_test.id('dentry_coop')
+               and jsonb_array_length(rls_test.s('dana_pull2')->'follows') = 0,
+  'an incremental pull after one change transfers exactly that entry');
+select rls_test.ok((select count(*) from jsonb_array_elements(rls_test.s('dana_pull2')->'events') e where (e->>'id')::uuid = rls_test.id('coop')) = 1,
+  'a changed entry brings its event along');
+
+-- a delete propagates as a tombstone
+insert into rls_test.scratch select 'dana_delete_la', rls_test.am($$[{"id":"0d000000-0000-0000-0000-000000000031","op":"entry.delete","data":{"id":":dentry_la"}}]$$);
+insert into rls_test.scratch select 'dana_pull3', public.pull_changes((rls_test.s('dana_pull2')->>'next')::bigint);
+select rls_test.ok((select count(*) from jsonb_array_elements(rls_test.s('dana_pull3')->'tombstones') t
+                    where t->>'entity' = 'entry' and (t->>'row_id')::uuid = rls_test.id('dentry_la')) = 1,
+  'deleting an entry reaches other devices as a tombstone');
+
+-- paging: a tiny page size still delivers everything, in order, without gaps
+insert into rls_test.scratch select 'dana_page1', public.pull_changes(0, 2);
+select rls_test.ok((rls_test.s('dana_page1')->>'more')::boolean and (rls_test.s('dana_page1')->>'next')::bigint < (rls_test.s('dana_pull3')->>'next')::bigint,
+  'a page smaller than the change set says more = true');
+select rls_test.ok(rls_test.drain(1) = 2, 'draining one row at a time collects every live entry');
+
+-- ---------------------------------------------------------------------------
+-- Finn: cannot read or write Dana's rows through the sync RPCs
+-- ---------------------------------------------------------------------------
+set local request.jwt.claims to '{"sub":"ffffffff-0000-0000-0000-000000000006","role":"authenticated"}';
+select rls_test.ok(auth.uid() = rls_test.id('finn'), 'impersonating Finn');
+
+insert into rls_test.scratch select 'finn1', rls_test.am($$[
+  {"id":"0f000000-0000-0000-0000-000000000001","op":"entry.patch","data":{"id":":dentry_own","fields":{"caption":"pwned","rating":1}}},
+  {"id":"0f000000-0000-0000-0000-000000000002","op":"entry.delete","data":{"id":":dentry_coop"}},
+  {"id":"0f000000-0000-0000-0000-000000000003","op":"manual_event.upsert","data":{"venue":{"id":":dvenue","name":"pwned"},"artist":{"id":"0f100000-0000-0000-0000-000000000001","name":"x"},"event":{"id":"0f200000-0000-0000-0000-000000000001","name":"x","starts_on":"2026-01-01"}}},
+  {"id":"0f000000-0000-0000-0000-000000000004","op":"manual_event.upsert","data":{"artist":{"id":":dartist","name":"pwned"},"event":{"id":"0f200000-0000-0000-0000-000000000002","name":"x","starts_on":"2026-01-01"}}},
+  {"id":"0f000000-0000-0000-0000-000000000005","op":"manual_event.upsert","data":{"artist":{"id":"0f100000-0000-0000-0000-000000000003","name":"x"},"event":{"id":":devent","name":"pwned","starts_on":"2026-01-01"}}},
+  {"id":"0f000000-0000-0000-0000-000000000006","op":"manual_event.delete","data":{"event_id":":devent"}},
+  {"id":"0f000000-0000-0000-0000-000000000007","op":"entry.insert","data":{"event_id":":devent","status":"attended"}},
+  {"id":"0f000000-0000-0000-0000-000000000008","op":"entry_photo.upsert","data":{"entry_id":":dentry_own","cloud_identifier":"FINN-CLOUD"}},
+  {"id":"0f000000-0000-0000-0000-000000000009","op":"follow.delete","data":{"artist_id":":radiohead"}},
+  {"id":"0f000000-0000-0000-0000-00000000000a","op":"entry.insert","data":{"id":":dentry_own","event_id":":coop"}},
+  {"id":"0f000000-0000-0000-0000-00000000000b","op":"follow.upsert","data":{"artist_id":":dartist"}},
+  {"id":"0d000000-0000-0000-0000-000000000004","op":"analytics.track","data":{"name":"widget_added","occurred_at":"2026-12-09T11:00:00Z"}},
+  {"id":"0f000000-0000-0000-0000-00000000000c","op":"push_token.upsert","data":{"token":"abababababababababababababababababababababababababababababababab"}}
+]$$);
+select rls_test.ok(rls_test.outcomes(rls_test.s('finn1')) =
+  array['gone','ok','forbidden','forbidden','forbidden','ok','forbidden','forbidden','ok','duplicate','forbidden','ok','forbidden'],
+  'Finn''s attempts on Dana''s rows: gone / no-op / forbidden, never applied');
+select rls_test.ok((select bool_and(coalesce((r->>'deleted')::boolean, false) = false) from jsonb_array_elements(rls_test.s('finn1')->'results') r
+                    where r->>'op' in ('entry.delete', 'manual_event.delete', 'follow.delete')), 'Finn''s deletes of Dana''s rows delete nothing');
+select rls_test.ok(not ((rls_test.s('finn1')->'results'->11) ? 'replayed'),
+  'reusing Dana''s mutation id does not replay Dana''s result to Finn (the log is per user)');
+select rls_test.ok((select count(*) from public.sync_mutation_log) = 13 and (select bool_and(user_id = rls_test.id('finn')) from public.sync_mutation_log),
+  'Finn sees only his own idempotency log');
+select rls_test.rejects($$insert into public.sync_mutation_log (user_id, mutation_id, op) values (rls_test.id('dana'), gen_random_uuid(), 'entry.insert')$$,
+  'Finn cannot write into Dana''s idempotency log');
+update public.sync_mutation_log set result = '{"status":"ok"}' where user_id = rls_test.id('dana');
+select rls_test.rejects($$update public.sync_mutation_log set user_id = rls_test.id('dana')$$, 'Finn cannot hand his log rows to Dana');
+
+insert into rls_test.scratch select 'finn_pull', public.pull_changes(0);
+select rls_test.ok(jsonb_array_length(rls_test.s('finn_pull')->'entries') = 0 and jsonb_array_length(rls_test.s('finn_pull')->'follows') = 0
+               and jsonb_array_length(rls_test.s('finn_pull')->'photos') = 0 and jsonb_array_length(rls_test.s('finn_pull')->'tombstones') = 0,
+  'pull_changes returns none of Dana''s entries, follows, photos or tombstones to Finn');
+select rls_test.ok(not exists (select 1 from jsonb_array_elements(rls_test.s('finn_pull')->'events') e where (e->>'id')::uuid = rls_test.id('devent'))
+               and not exists (select 1 from jsonb_array_elements(rls_test.s('finn_pull')->'venues') v where (v->>'id')::uuid = rls_test.id('dvenue'))
+               and not exists (select 1 from jsonb_array_elements(rls_test.s('finn_pull')->'artists') a where (a->>'id')::uuid = rls_test.id('dartist')),
+  'pull_changes never returns Dana''s private catalog rows to Finn');
+select rls_test.ok((rls_test.s('finn_pull')->'settings'->>'user_id')::uuid = rls_test.id('finn'), 'Finn''s pull carries only his own settings');
+select rls_test.ok((select tombstone_floor from public.sync_state) >= 0, 'signed-in users can read the global tombstone floor');
+select rls_test.rejects($q$update public.sync_state set tombstone_floor = 999999999$q$, 'clients cannot move the tombstone floor');
+
+-- Edge Function helpers are service-role only
+select rls_test.rejects($$select public.edge_preflight(rls_test.id('finn'), 'search')$$, 'Finn cannot call edge_preflight');
+select rls_test.rejects($$select public.take_upstream('ticketmaster')$$, 'Finn cannot spend the upstream budget');
+select rls_test.rejects($$select public.catalog_cards(array[rls_test.id('coop')])$$, 'Finn cannot call catalog_cards');
+select rls_test.rejects($$select public.catalog_by_external('ticketmaster', array['TM-COOP-2027'])$$, 'Finn cannot call catalog_by_external');
+select rls_test.rejects($$select public.catalog_candidates('2027-06-01', 'Radiohead', null)$$, 'Finn cannot call catalog_candidates');
+select rls_test.rejects($$select public.prune_sync_v2()$$, 'Finn cannot call prune_sync_v2');
+select rls_test.rejects($$select public.edge_route_capacity('search')$$, 'Finn cannot call edge_route_capacity');
+select rls_test.rejects($$select public.upstream_limits('ticketmaster')$$, 'Finn cannot call upstream_limits');
+
+-- ---------------------------------------------------------------------------
+-- anon: nothing
+-- ---------------------------------------------------------------------------
+reset role;
+set local role anon;
+set local request.jwt.claims to '{"role":"anon"}';
+select rls_test.rejects($$select public.apply_mutations('[]'::jsonb)$$, 'anon cannot call apply_mutations');
+select rls_test.rejects($$select public.pull_changes(0)$$, 'anon cannot call pull_changes');
+select rls_test.rejects($$select public.edge_preflight(rls_test.id('finn'), 'search')$$, 'anon cannot call edge_preflight');
+select rls_test.rejects($$select public.take_upstream('ticketmaster')$$, 'anon cannot call take_upstream');
+select rls_test.rejects($$select public.catalog_cards(array[rls_test.id('coop')])$$, 'anon cannot call catalog_cards');
+select rls_test.rejects($$select * from public.sync_mutation_log$$, 'anon cannot read sync_mutation_log');
+select rls_test.rejects($$select * from public.sync_state$$, 'anon cannot read sync_state');
+
+-- ---------------------------------------------------------------------------
+-- service role: preflight, budgets, catalog cards; and no user context for sync
+-- ---------------------------------------------------------------------------
+reset role;
+set local role service_role;
+set local request.jwt.claims to '{"role":"service_role"}';
+select rls_test.fails($$select public.apply_mutations('[]'::jsonb)$$, 'apply_mutations refuses to run without a signed-in user');
+select rls_test.fails($$select public.pull_changes(0)$$, 'pull_changes refuses to run without a signed-in user');
+
+-- rate limit: 'parse' allows 10 per minute per user (now() is fixed inside this transaction, so no refill)
+select rls_test.ok((select count(*) from generate_series(1, 10) g
+                    where (public.edge_preflight(rls_test.id('dana'), 'parse')->>'allowed')::boolean) = 10, 'edge_preflight allows a full bucket');
+insert into rls_test.scratch select 'pf_denied', public.edge_preflight(rls_test.id('dana'), 'parse', array['tm:search:v1:fresh']);
+select rls_test.ok(not (rls_test.s('pf_denied')->>'allowed')::boolean and (rls_test.s('pf_denied')->>'retry_after')::integer >= 1
+               and rls_test.s('pf_denied')->'cached' = '{}'::jsonb, 'the 11th call is refused with a retry_after and no cache read');
+select rls_test.ok((public.edge_preflight(rls_test.id('finn'), 'parse')->>'allowed')::boolean, 'buckets are per user');
+update public.rate_buckets set refilled_at = now() - interval '30 seconds' where user_id = rls_test.id('dana') and route = 'parse';
+select rls_test.ok((public.edge_preflight(rls_test.id('dana'), 'parse')->>'allowed')::boolean, 'the bucket refills over time');
+select rls_test.fails($$select public.edge_preflight(rls_test.id('dana'), 'admin')$$, 'an unknown route is refused');
+select rls_test.fails($$select public.edge_preflight(null, 'search')$$, 'a user id is required');
+
+-- cache read in the same round trip; expired rows are never served
+insert into public.events_cache (cache_key, payload, expires_at) values
+  ('tm:search:v1:fresh', '[{"event_id":"x"}]', now() + interval '1 hour'),
+  ('sf:search:v2:stale', '[{"event_id":"y"}]', now() - interval '1 second');
+insert into rls_test.scratch select 'pf_cache', public.edge_preflight(rls_test.id('finn'), 'search', array['tm:search:v1:fresh', 'sf:search:v2:stale', 'nope']);
+select rls_test.ok((rls_test.s('pf_cache')->>'allowed')::boolean and rls_test.s('pf_cache')->'cached' = '{"tm:search:v1:fresh":[{"event_id":"x"}]}'::jsonb
+               and rls_test.s('pf_cache')->'cached_payload' = '[{"event_id":"x"}]'::jsonb, 'edge_preflight returns only unexpired cache rows');
+
+-- upstream budget: Ticketmaster 120/minute, 5,000/day
+select rls_test.ok((public.take_upstream('ticketmaster', 50)->>'allowed')::boolean and (public.take_upstream('ticketmaster', 50)->>'allowed')::boolean
+               and (public.take_upstream('ticketmaster', 20)->>'allowed')::boolean, 'take_upstream spends the minute budget');
+insert into rls_test.scratch select 'tm_min', public.take_upstream('ticketmaster');
+select rls_test.ok(not (rls_test.s('tm_min')->>'allowed')::boolean and rls_test.s('tm_min')->>'scope' = 'minute'
+               and (rls_test.s('tm_min')->>'retry_after')::integer between 1 and 60, 'the 121st call in a minute is refused');
+select rls_test.ok((public.take_upstream('setlistfm', 2)->>'allowed')::boolean, 'budgets are per source');
+update public.upstream_budget set window_start = window_start - interval '2 minutes' where source = 'ticketmaster' and window_kind = 'minute';
+update public.upstream_budget set used = 4999 where source = 'ticketmaster' and window_kind = 'day';
+select rls_test.ok((public.take_upstream('ticketmaster')->>'remaining_day')::integer = 0, 'a new minute window opens; the last call of the day is allowed');
+insert into rls_test.scratch select 'tm_day', public.take_upstream('ticketmaster');
+select rls_test.ok(not (rls_test.s('tm_day')->>'allowed')::boolean and rls_test.s('tm_day')->>'scope' = 'day', 'the daily budget is enforced');
+update public.upstream_budget set window_start = window_start - interval '1 day' where source = 'ticketmaster';
+select rls_test.ok((public.take_upstream('ticketmaster')->>'remaining_day')::integer = 4999, 'a new UTC day resets the daily budget');
+select rls_test.fails($$select public.take_upstream('jambase')$$, 'a source without a budget is refused');
+select rls_test.fails($$select public.take_upstream('ticketmaster', 0)$$, 'n must be positive');
+
+-- catalog cards: shared rows only
+insert into rls_test.scratch select 'cards', public.catalog_cards(array[rls_test.id('coop'), rls_test.id('devent')]);
+select rls_test.ok(jsonb_array_length(rls_test.s('cards')) = 1 and (rls_test.s('cards')->0->>'event_id')::uuid = rls_test.id('coop')
+               and rls_test.s('cards')->0->'venue'->>'name' = 'Co-op Live'
+               and rls_test.s('cards')->0->'lineup'->0->>'name' = 'Radiohead' and rls_test.s('cards')->0->'lineup'->1->>'name' = 'Opener Band',
+  'catalog_cards returns shared events with venue and billed lineup, never a private event');
+select rls_test.ok(jsonb_array_length(public.catalog_by_external('ticketmaster', array['TM-COOP-2027', 'nope'])) = 1
+               and jsonb_array_length(public.catalog_by_external('user', array['TM-COOP-2027'])) = 0, 'catalog_by_external looks up by a known source key only');
+select rls_test.ok((select count(*) from jsonb_array_elements(public.catalog_candidates('2027-06-01', 'radiohed', null)) c
+                    where (c->>'event_id')::uuid = rls_test.id('coop')) = 1, 'catalog_candidates finds a misspelt artist on the right day');
+select rls_test.ok(jsonb_array_length(public.catalog_candidates('2026-11-01', 'Dana''s Friends', 'Dana''s Basement')) = 0,
+  'catalog_candidates never surfaces a private manual event');
+
+-- ---------------------------------------------------------------------------
+-- back as superuser: Dana's rows are intact; privacy of diagnostics; resync; deletion
+-- ---------------------------------------------------------------------------
+reset role;
+select rls_test.ok((select caption = 'the encore!' and rating = 9 from public.entries where id = rls_test.id('dentry_own')), 'Dana''s entry survived Finn''s patch');
+select rls_test.ok(exists (select 1 from public.entries where id = rls_test.id('dentry_coop')), 'Dana''s entry survived Finn''s delete');
+select rls_test.ok((select name from public.venues where id = rls_test.id('dvenue')) = 'Dana''s Basement'
+               and (select name from public.artists where id = rls_test.id('dartist')) = 'Dana''s Friends'
+               and (select name from public.events where id = rls_test.id('devent')) = 'Basement Show', 'Dana''s private catalog rows survived Finn''s upserts');
+select rls_test.ok((select count(*) from public.entry_photos where user_id = rls_test.id('dana')) = 1
+               and exists (select 1 from public.artist_follows where user_id = rls_test.id('dana')), 'Dana''s photo and follow survived');
+select rls_test.ok(not exists (select 1 from public.sync_mutation_log where user_id = rls_test.id('dana') and result = '{"status":"ok"}'::jsonb),
+  'Finn''s update of Dana''s log changed nothing');
+select rls_test.ok((select count(*) from public.client_diagnostics where app_version = '1.3.0' and created_at = date_trunc('day', now())) = 1
+               and not exists (select 1 from public.sync_mutation_log where op = 'diagnostic.report'),
+  'a diagnostic arrives with a day-coarse time and leaves no trace in the per-user log');
+select rls_test.ok((select bool_and(applied_at = date_trunc('hour', now())) from public.sync_mutation_log), 'the idempotency log keeps only hour-coarse times');
+
+-- resync: once tombstones older than a cursor are pruned, the cursor cannot be served incrementally
+update public.sync_tombstones set deleted_at = now() - interval '91 days' where user_id = rls_test.id('dana') and row_id = rls_test.id('dentry_la');
+select public.prune_stage2();
+select rls_test.ok(not exists (select 1 from public.sync_tombstones where row_id = rls_test.id('dentry_la'))
+               and (select tombstone_floor from public.sync_state) > (rls_test.s('dana_pull2')->>'next')::bigint,
+  'pruning old tombstones raises the floor (also via prune_stage2)');
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"dddddddd-0000-0000-0000-000000000004","role":"authenticated"}';
+select rls_test.ok((public.pull_changes((rls_test.s('dana_pull2')->>'next')::bigint)->>'resync')::boolean, 'a cursor below the floor gets resync: true');
+select rls_test.ok(not (public.pull_changes(0)->>'resync')::boolean, 'a full pull (since = 0) is always served');
+reset role;
+
+-- licensed cache: expired Ticketmaster responses go at once, other expired rows keep their grace
+insert into public.events_cache (cache_key, payload, expires_at) values ('tm:search:v1:old', '[]', now() - interval '1 minute');
+select public.prune_sync_v2();
+select rls_test.ok(not exists (select 1 from public.events_cache where cache_key = 'tm:search:v1:old')
+               and exists (select 1 from public.events_cache where cache_key = 'sf:search:v2:stale'), 'expired Ticketmaster cache rows are deleted at once');
+
+delete from auth.users where id = rls_test.id('dana');
+select rls_test.ok(not exists (select 1 from public.sync_mutation_log where user_id = rls_test.id('dana'))
+               and not exists (select 1 from public.rate_buckets where user_id = rls_test.id('dana')),
+  'deleting an account deletes its idempotency log and rate buckets');
+
 \echo 'ALL RLS TESTS PASSED'
 rollback;
