@@ -257,7 +257,8 @@ extension AppModel {
         let seed = PreviewSeed.named(options.seed)
         self.init(
             container: container,
-            backend: FakeBackend(seedEntries: seed.entries, catalog: seed.catalog),
+            backend: FakeBackend(seedEntries: seed.entries, catalog: seed.catalog,
+                                 searchDelay: ProcessInfo.processInfo.arguments.contains("-slowSearch") ? 1.5 : 0),
             services: AppServices(clients: nil),
             options: options,
             defaults: defaults

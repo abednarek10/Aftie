@@ -1,8 +1,13 @@
 import AftieCore
 import AftieDesign
+import AftieIngest
 import SwiftData
 import SwiftUI
 
+/// Home (DESIGN §4.3): one scrolling issue, ordered by time. Masthead with the show count, the next
+/// show with a live countdown, the rest of what's coming up, last week's shows still waiting for a
+/// rating, then the archive as ticket stubs by year, and the colophon with settings at the foot.
+/// Everything else is a layer (Add, Settings, Recap) that slides over and goes away.
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(ShowStore.self) private var store
@@ -13,9 +18,23 @@ struct HomeView: View {
     @Query(filter: #Predicate<Entry> { $0.statusRaw == "attended" }, sort: \Entry.startsOn, order: .reverse)
     private var attended: [Entry]
 
-    @State private var addMode: AddMode?
-    @State private var path: [UUID] = []
-    @AppStorage("onboarding.autoPresentedAdd") private var autoPresentedAdd = false
+    @State private var layer: Layer?
+    @State private var path = NavigationPath()
+    @State private var pullArmed = false
+    /// Where the top of the content sits at rest (it depends on safe-area insets).
+    @State private var pullRest: CGFloat?
+    @State private var pullTick = 0
+    /// Ratings just kept on a Still ringing card: the card says "Kept." for a beat, then leaves.
+    @State private var justKept: [UUID: Int] = [:]
+    @State private var stamp: AddShowView.Stamp?
+    @State private var stampTick = 0
+
+    enum Layer: String, Identifiable {
+        case add, settings
+        var id: String { rawValue }
+    }
+
+    struct ManualRoute: Hashable { let prefill: String }
 
     /// Promotion runs on launch/foreground, but don't show a stale "up next" in between.
     private var upcoming: [Entry] {
@@ -28,69 +47,104 @@ struct HomeView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    Masthead(showCount: going.count + attended.count, pending: store.sync.pendingCount,
-                             offline: !model.connectivity.isOnline)
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    pullSensor
+                    Masthead(count: attended.count, syncing: store.sync.pendingCount > 0, offline: !model.connectivity.isOnline)
                         .padding(.horizontal, 20)
                         .padding(.top, 8)
 
                     if isBrandNew {
-                        FirstShowEmptyState(onAdd: { addMode = $0 })
-                            .padding(.top, 28)
+                        FirstNightView(store: store, onAdded: celebrateInline, onOpen: openShow,
+                                       onByHand: { path.append(ManualRoute(prefill: $0)) })
+                            .padding(.top, 20)
                     } else {
-                        upNext
-                            .padding(.top, 24)
-                        archive
-                            .padding(.top, 44)
+                        upNext.padding(.top, 24)
+                        moreUpcoming
+                        stillRinging
+                        archive.padding(.top, 40)
+                        colophon.padding(.top, 48)
                     }
                 }
-                .padding(.bottom, 120)
+                .padding(.bottom, 140)
             }
+            .coordinateSpace(name: "home")
             .scrollIndicators(.hidden)
             .background(Ink.night.ignoresSafeArea())
-            .overlay(alignment: .bottom) {
-                if !isBrandNew {
-                    EmberButton(title: "Add a show", systemImage: "plus") { addMode = .going }
-                        .padding(.bottom, 12)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-            .refreshable { await store.sync.sync() }
+            .overlay(alignment: .bottom) { bottomBar }
             .navigationDestination(for: UUID.self) { id in
                 ShowDetailView(entryID: id)
             }
+            .navigationDestination(for: ManualRoute.self) { route in
+                ManualEntryView(prefill: route.prefill, status: .going) { _ in
+                    if !path.isEmpty { path.removeLast() }
+                }
+            }
             .toolbar(.hidden, for: .navigationBar)
         }
-        .sheet(item: $addMode) { mode in
-            // After adding we stay on Home and let the new show animate into place.
-            AddShowView(initialStatus: mode.status)
-            .presentationBackground(Ink.night)
-            .presentationCornerRadius(28)
+        .sheet(item: $layer) { which in
+            switch which {
+            case .add:
+                AddShowView(store: store) { id in
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { openShow(id) }
+                }
+                .presentationDetents([.large])
+                .presentationBackground(Ink.night)
+                .presentationCornerRadius(28)
+            case .settings:
+                SettingsView()
+                    .presentationDetents([.large])
+                    .presentationBackground(Ink.night)
+                    .presentationCornerRadius(28)
+            }
         }
-        .onAppear {
-            model.markInteractive()
-            autoPresentAddIfBrandNew()
+        .overlay {
+            if let stamp {
+                StampOverlay(title: stamp.title, line: stamp.line).transition(Motion.stampTransition)
+            }
         }
-        .onChange(of: store.sync.lastSyncedAt) { _, _ in autoPresentAddIfBrandNew() }
+        .haptic(.success, trigger: stampTick)
+        .haptic(.secondary, trigger: pullTick)
+        .onAppear { model.markInteractive() }
         .onChange(of: model.deepLink) { _, link in
             guard let link else { return }
             model.deepLink = nil
             switch link {
-            case .add: addMode = .going
-            case let .show(id): path = [id]
+            case .add:
+                layer = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { layer = .add }
+            case let .show(id): openShow(id)
             }
         }
         .motion(Motion.settle, value: going.map(\.id))
         .motion(Motion.settle, value: attended.map(\.id))
     }
 
-    /// Brand-new user: one line of copy on the sign-in screen, then straight into adding.
-    /// Waits for the first sync so a returning user on a fresh install isn't ambushed.
-    private func autoPresentAddIfBrandNew() {
-        guard !autoPresentedAdd, store.sync.lastSyncedAt != nil else { return }
-        autoPresentedAdd = true
-        guard isBrandNew else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { addMode = .going }
+    private func openShow(_ id: UUID) {
+        path = NavigationPath()
+        path.append(id)
+    }
+
+    // MARK: - Pull down to add (replaces pull-to-refresh: sync already runs on every change)
+
+    private var pullSensor: some View {
+        GeometryReader { geo in
+            Color.clear.preference(key: PullOffsetKey.self, value: geo.frame(in: .named("home")).minY)
+        }
+        .frame(height: 0)
+        .onPreferenceChange(PullOffsetKey.self) { raw in
+            guard let rest = pullRest else {
+                pullRest = raw
+                return
+            }
+            let y = raw - rest
+            if y > 90, !pullArmed, layer == nil, !isBrandNew {
+                pullArmed = true
+                pullTick += 1
+                layer = .add
+            } else if y < 10 {
+                pullArmed = false
+            }
+        }
     }
 
     // MARK: - Up next
@@ -108,28 +162,75 @@ struct HomeView: View {
             .accessibilityIdentifier("home.upNext")
             .padding(.horizontal, 16)
             .padding(.top, 14)
-
-            VStack(spacing: 0) {
-                ForEach(upcoming.dropFirst()) { entry in
-                    NavigationLink(value: entry.id) { ShowRow(entry: entry) }
-                        .buttonStyle(PressableStyle(scale: 0.98))
-                    Rule().padding(.leading, 84)
-                }
-            }
-            .padding(.top, 8)
         } else {
-            EmptyCard(
-                kicker: "Nothing on the calendar",
-                title: "THE SILENCE AFTER THE ENCORE.",
-                message: "You know the feeling. Find the next one and start the countdown.",
-                cta: "Add your next show"
-            ) { addMode = .going }
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
+            EmptyCard(kicker: Copy.UpNextEmpty.kicker, title: Copy.UpNextEmpty.title, message: Copy.UpNextEmpty.body,
+                      cta: Copy.UpNextEmpty.cta) { layer = .add }
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+                .accessibilityIdentifier("home.upNextEmpty")
         }
     }
 
-    // MARK: - Archive
+    @ViewBuilder
+    private var moreUpcoming: some View {
+        if upcoming.count > 1 {
+            VStack(spacing: 10) {
+                ForEach(upcoming.dropFirst()) { entry in
+                    NavigationLink(value: entry.id) {
+                        StubRow(title: entry.title, place: entry.placeLine, day: entry.start, style: .upcoming)
+                    }
+                    .buttonStyle(PressableStyle(scale: 0.98))
+                    .accessibilityIdentifier("upcoming.stub")
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+        }
+    }
+
+    // MARK: - Still ringing (rate in one tap)
+
+    private var ringing: [Entry] {
+        HomeSections.stillRinging(attended, keeping: Set(justKept.keys))
+    }
+
+    @ViewBuilder
+    private var stillRinging: some View {
+        let cards = ringing
+        if !cards.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(Copy.StillRinging.title)
+                    .type(.headlineL)
+                    .foregroundStyle(Ink.paper)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, 20)
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 12) {
+                        ForEach(cards) { entry in
+                            RingingCard(entry: entry, kept: justKept[entry.id]) { rating in keep(entry, rating) }
+                                .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+                .scrollIndicators(.hidden)
+            }
+            .padding(.top, 36)
+        }
+    }
+
+    private func keep(_ entry: Entry, _ rating: Int?) {
+        guard let rating else { return }
+        try? store.rate(entry, rating)
+        justKept[entry.id] = store.showNumber(for: entry) ?? attended.count
+        stampTick += 1
+        let id = entry.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            withAnimation(Motion.collapse) { _ = justKept.removeValue(forKey: id) }
+        }
+    }
+
+    // MARK: - Archive: a wall of stubs by year
 
     @ViewBuilder
     private var archive: some View {
@@ -137,63 +238,112 @@ struct HomeView: View {
             .padding(.horizontal, 20)
 
         if attended.isEmpty {
-            EmptyCard(
-                kicker: "Your archive starts here",
-                title: "EVERY SHOW BELONGS HERE.",
-                message: "Start with the one you still talk about.",
-                cta: "Log a past show"
-            ) { addMode = .attended }
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
+            EmptyCard(kicker: "Your archive starts here", title: Copy.FirstNight.title, message: Copy.FirstNight.body,
+                      cta: "Log a past show") { layer = .add }
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
         } else {
-            // One pass over the already-sorted archive; each attended show is a numbered stub.
             let total = attended.count
             ForEach(YearSections.make(attended) { String($0.startsOn.prefix(4)) }) { section in
-                HStack(alignment: .lastTextBaseline) {
-                    Text(section.year)
-                        .type(.displayL)
-                        .foregroundStyle(Ink.paper.opacity(0.16))
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    Kicker("\(section.items.count) show\(section.items.count == 1 ? "" : "s")", color: Ink.dim)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 18)
-
-                VStack(spacing: 10) {
-                    ForEach(section.items, id: \.item.id) { numbered in
-                        let entry = numbered.item
-                        NavigationLink(value: entry.id) {
-                            StubRow(
-                                title: entry.title,
-                                place: entry.placeLine,
-                                day: entry.start,
-                                style: .attended(number: total - numbered.index),
-                                rating: entry.rating,
-                                earned: entry.event?.type == .festival ? "Festival" : nil
-                            )
+                Section {
+                    VStack(spacing: 10) {
+                        ForEach(section.items, id: \.item.id) { numbered in
+                            let entry = numbered.item
+                            NavigationLink(value: entry.id) {
+                                StubRow(title: entry.title, place: entry.placeLine, day: entry.start,
+                                        style: .attended(number: total - numbered.index), rating: entry.rating,
+                                        earned: entry.event?.type == .festival ? "Festival" : nil)
+                            }
+                            .buttonStyle(PressableStyle(scale: 0.98))
+                            .accessibilityIdentifier("archive.stub")
                         }
-                        .buttonStyle(PressableStyle(scale: 0.98))
-                        .accessibilityIdentifier("archive.stub")
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+                } header: {
+                    YearHeader(year: section.year, count: section.items.count)
                 }
-                .padding(.horizontal, 16)
             }
+        }
+    }
+
+    // MARK: - Colophon
+
+    private var colophon: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Rule()
+            Text(Copy.Colophon.line)
+                .type(.serifM)
+                .foregroundStyle(Ink.dim)
+            Button { layer = .settings } label: {
+                Text(Copy.Colophon.settings)
+                    .type(.headlineS)
+                    .foregroundStyle(Ink.paper)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(PressableStyle())
+            .accessibilityIdentifier("home.settings")
+        }
+        .padding(.horizontal, 20)
+    }
+
+    // MARK: - Floating: undo toast above the Add button
+
+    private var bottomBar: some View {
+        VStack(spacing: 12) {
+            if let removal = store.lastRemoval {
+                UndoToast(message: Copy.Show.undo, actionTitle: Copy.Show.undoAction) {
+                    withAnimation(Motion.settle) { try? store.undoRemoval() }
+                }
+                .id(removal.id)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if !isBrandNew {
+                EmberButton(title: "Add a show", systemImage: "plus") { layer = .add }
+                    .accessibilityIdentifier("home.add")
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .padding(.bottom, 12)
+        .motion(Motion.settle, value: store.lastRemoval)
+    }
+
+    // MARK: - First night: search inline on Home
+
+    private func celebrateInline(_ entry: Entry) {
+        stampTick += 1
+        withAnimation(Motion.stamp) {
+            stamp = AddShowView.Stamp(title: entry.title, line: StampOverlay.line(for: entry, store: store))
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.stampHold) {
+            withAnimation(Motion.settle) { stamp = nil }
         }
     }
 }
 
-enum AddMode: String, Identifiable {
-    case going, attended
-    var id: String { rawValue }
-    var status: EntryStatus { self == .going ? .going : .attended }
+/// Pure section logic for Home, tested in `HomeSectionsTests`.
+enum HomeSections {
+    /// Shows attended in the last 7 days with no rating yet (DESIGN §4.3.5). They leave on their own
+    /// after a week, with no trace and no guilt. `keeping` holds cards just rated, for their "Kept." beat.
+    static func stillRinging(_ attended: [Entry], keeping: Set<UUID> = [], today: ShowDay = .today()) -> [Entry] {
+        let window = today.dayNumber - 7
+        return attended.filter { e in
+            let last = (e.end ?? e.start).dayNumber
+            return last >= window && last < today.dayNumber && (e.rating == nil || keeping.contains(e.id))
+        }
+    }
+}
+
+private struct PullOffsetKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 // MARK: - Pieces
 
 private struct Masthead: View {
-    let showCount: Int
-    let pending: Int
+    let count: Int
+    let syncing: Bool
     let offline: Bool
 
     var body: some View {
@@ -201,7 +351,7 @@ private struct Masthead: View {
             HStack {
                 Kicker(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
                 Spacer()
-                if offline || pending > 0 {
+                if offline || syncing {
                     HStack(spacing: 6) {
                         Circle().fill(offline ? Ink.faint : Ink.ember).frame(width: 6, height: 6)
                         Kicker(offline ? "Offline · saved" : "Syncing", color: Ink.dim, size: 10)
@@ -216,15 +366,18 @@ private struct Masthead: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("home.masthead")
                 Spacer()
-                Text("No. \(showCount)")
+                Text(Copy.masthead(count: count))
                     .font(Typeface.serif(20, italic: true))
                     .foregroundStyle(Ink.dim)
                     .contentTransition(.numericText())
+                    .accessibilityLabel(count == 1 ? "1 show" : "\(count) shows")
+                    .accessibilityIdentifier("home.count")
             }
             Rule()
         }
         .animation(.smooth, value: offline)
-        .animation(.smooth, value: pending)
+        .animation(.smooth, value: syncing)
+        .animation(Motion.roll, value: count)
     }
 }
 
@@ -241,7 +394,7 @@ private struct SectionHeader: View {
             Spacer()
             if count > 0 {
                 Text("\(count)")
-                    .font(Typeface.numerals(16))
+                    .type(.numeralsS)
                     .foregroundStyle(Ink.dim)
                     .contentTransition(.numericText())
             }
@@ -249,7 +402,31 @@ private struct SectionHeader: View {
     }
 }
 
-/// The nearest show, wearing its poster, with a live countdown.
+/// A pinned year header over the stubs: the year large and ghosted, the count as a kicker.
+private struct YearHeader: View {
+    let year: String
+    let count: Int
+
+    var body: some View {
+        HStack(alignment: .lastTextBaseline) {
+            Text(year)
+                .type(.displayL)
+                .foregroundStyle(Ink.paper.opacity(0.16))
+            Spacer()
+            Kicker(Copy.showCount(count), color: Ink.dim)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 14)
+        .padding(.bottom, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Ink.night.opacity(0.96))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("archive.year.\(year)")
+    }
+}
+
+/// The nearest show, wearing its poster, with a live countdown and one line by distance (H6–H10).
 struct UpNextHero: View {
     let entry: Entry
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -261,7 +438,7 @@ struct UpNextHero: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Kicker(entry.event?.type == .festival ? "Festival" : "Live", color: Ink.paper.opacity(0.85))
+                    Kicker(Copy.phaseKicker(entry.phase()), color: Ink.paper.opacity(0.85))
                     Spacer()
                     Kicker(entry.start.shortText, color: Ink.paper.opacity(0.85))
                 }
@@ -270,16 +447,19 @@ struct UpNextHero: View {
                     .type(.displayL)
                     .foregroundStyle(Ink.paper)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
-                    .minimumScaleFactor(0.45)
+                    .minimumScaleFactor(0.6)
                     .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
-                if let venue = entry.event?.venue {
-                    Text([venue.name, venue.city].compactMap { $0 }.joined(separator: " · "))
-                        .font(Typeface.serif(17, italic: true))
+                if let place = entry.placeLine {
+                    Text(place)
+                        .type(.serifM)
                         .foregroundStyle(Ink.paper.opacity(0.85))
                         .lineLimit(1)
                 }
                 Rule().opacity(0.7).padding(.vertical, 4)
                 CountdownDigits(start: entry.start, end: entry.end, size: 44)
+                Text(Copy.countdownLine(start: entry.start, today: .today()))
+                    .type(.serifS)
+                    .foregroundStyle(Ink.paper.opacity(0.85))
             }
             .padding(20)
         }
@@ -290,46 +470,39 @@ struct UpNextHero: View {
     }
 }
 
-struct ShowRow: View {
+/// "Still ringing": poster band, the show, "How was it?" and a compact meter. One tap keeps it.
+private struct RingingCard: View {
     let entry: Entry
+    let kept: Int?
+    let onRate: (Int?) -> Void
+    @State private var rating: Int?
 
     var body: some View {
-        HStack(spacing: 14) {
-            DateBlock(day: entry.start)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(entry.title)
-                    .type(.headlineM)
-                    .foregroundStyle(Ink.paper)
-                    .lineLimit(1)
-                if let venue = entry.event?.venue {
-                    Text([venue.name, venue.city].compactMap { $0 }.joined(separator: " · "))
-                        .font(.subheadline)
-                        .foregroundStyle(Ink.dim)
-                        .lineLimit(1)
-                }
+        VStack(alignment: .leading, spacing: 10) {
+            PosterArt(seed: entry.title, showGlyph: false)
+                .frame(height: 40)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            Text(entry.title)
+                .type(.headlineM)
+                .foregroundStyle(Ink.paper)
+                .lineLimit(1)
+            if let kept {
+                Text(Copy.StillRinging.kept(kept))
+                    .type(.serifM)
+                    .foregroundStyle(Ink.ember)
+                    .transition(.opacity)
+            } else {
+                Text(Copy.StillRinging.question)
+                    .type(.serifS)
+                    .foregroundStyle(Ink.dim)
+                RatingMeter(rating: $rating, size: .compact, onCommit: onRate)
             }
-            Spacer(minLength: 8)
-            trailing
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
-        .contentShape(Rectangle())
-    }
-
-    @ViewBuilder
-    private var trailing: some View {
-        if entry.status == .going {
-            let days = ShowDay.today().days(until: entry.start)
-            Text(days <= 0 ? "TODAY" : "\(days)D")
-                .font(Typeface.numerals(15))
-                .foregroundStyle(days <= 7 ? Ink.ember : Ink.dim)
-        } else if let rating = entry.rating {
-            HStack(alignment: .firstTextBaseline, spacing: 1) {
-                Text("\(rating)").font(Typeface.numerals(20)).foregroundStyle(Ink.paper)
-                Text("/10").font(.caption2.weight(.semibold)).foregroundStyle(Ink.dim)
-            }
-        } else {
-            Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Ink.faint)
-        }
+        .padding(16)
+        .frame(width: 280, height: 200, alignment: .topLeading)
+        .background(Ink.stage, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Ink.hairline))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("ringing.card")
     }
 }

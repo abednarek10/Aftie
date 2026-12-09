@@ -83,7 +83,7 @@ struct ManualEntryView: View {
                         .datePickerStyle(.compact)
                         .labelsHidden()
                         .tint(Ink.ember)
-                    Text(resolvedStatus == .going ? "Upcoming — we’ll start the countdown." : "In the past — it goes in your archive.")
+                    Text(Copy.manualStatus(upcoming: resolvedStatus == .going))
                         .font(Typeface.serif(15, italic: true))
                         .foregroundStyle(Ink.faint)
                         .animation(.smooth, value: resolvedStatus)

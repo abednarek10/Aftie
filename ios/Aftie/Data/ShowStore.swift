@@ -50,6 +50,20 @@ final class ShowStore {
         return entry
     }
 
+    /// Add a catalog show the phone already knows (a local search hit with no fresh server result).
+    @discardableResult
+    func addKnownEvent(_ eventID: UUID) throws -> Entry? {
+        if let existing = context.entry(forEventID: eventID) { return existing }
+        guard let event = context.liveEvent(id: eventID), !event.isPrivate else { return nil }
+        let entry = Entry(userID: userID, event: event, status: Self.status(start: event.start, end: event.end))
+        entry.addedViaRaw = Source.search.rawValue
+        context.insert(entry)
+        try enqueue(.upsertEntry(row(for: entry)))
+        try enqueue(.track(analytics("show_added", ["status": entry.status.rawValue, "source": Source.search.rawValue])))
+        try commit()
+        return entry
+    }
+
     /// Stage 1 signature: `status` is a hint only; the date decides.
     @discardableResult
     func add(_ result: CatalogEventDTO, status: EntryStatus) throws -> Entry {
@@ -308,6 +322,10 @@ final class ShowStore {
                                        sortBy: [SortDescriptor(\.startsOn), SortDescriptor(\.createdAt)])
         let ids = ((try? context.fetch(d)) ?? []).map(\.id)
         return ids.firstIndex(of: entry.id).map { $0 + 1 }
+    }
+
+    func attendedCount() -> Int {
+        (try? context.fetchCount(FetchDescriptor<Entry>(predicate: #Predicate { $0.statusRaw == "attended" }))) ?? 0
     }
 
     /// The next upcoming show after today, for "Next up" lines.

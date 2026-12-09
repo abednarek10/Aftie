@@ -52,7 +52,7 @@ actor FakeBackend: Backend {
     /// Seconds to wait before answering a search (UI tests check nothing spins meanwhile).
     var searchDelay: Double = 0
 
-    init(seedEvents: [EventDTO] = [], seedEntries: [EntryDTO] = [], catalog: [CatalogEventDTO] = []) {
+    init(seedEvents: [EventDTO] = [], seedEntries: [EntryDTO] = [], catalog: [CatalogEventDTO] = [], searchDelay: Double = 0) {
         var v: Int64 = 0
         var evs: [UUID: EventDTO] = [:]
         var evVersions: [UUID: Int64] = [:]
@@ -73,6 +73,7 @@ actor FakeBackend: Backend {
         eventVersions = evVersions
         entries = rows
         cannedResults = catalog
+        self.searchDelay = searchDelay
     }
 
     // MARK: - Test hooks

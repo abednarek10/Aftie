@@ -17,7 +17,7 @@ struct PreviewSeed {
     /// "returning" (default): two upcoming shows and three in the archive. "empty": a brand-new user.
     static func named(_ name: String?) -> PreviewSeed {
         switch name ?? "returning" {
-        case "empty": PreviewSeed(user: userID, entries: [])
+        case "empty": PreviewSeed(user: userID, entries: [], catalog: seedCatalog())
         default: returning()
         }
     }
@@ -64,7 +64,24 @@ struct PreviewSeed {
             return EntryDTO(id: id(0xC, n), userID: userID, status: item.status, rating: item.rating, caption: item.caption,
                             setsSeen: [], isPrivate: true, createdAt: created, updatedAt: created, event: event)
         }
-        return PreviewSeed(user: userID, entries: entries)
+        return PreviewSeed(user: userID, entries: entries, catalog: seedCatalog(today: today))
+    }
+
+    /// What the fake server's search finds: an upcoming show you don't have yet and a past one.
+    /// Ids are fixed so UI tests can tap them (`add.result.<id>`).
+    static func seedCatalog(today: ShowDay = .today()) -> [CatalogEventDTO] {
+        [
+            CatalogEventDTO(eventID: id(0xF, 1), setlistfmID: nil, ticketmasterID: "seed-tm-wetleg", type: .show, name: "Wet Leg",
+                            startsOn: today.adding(days: 40), endsOn: nil, startsAt: nil, doorsAt: nil, status: "scheduled",
+                            artist: .init(id: id(0xA, 101), name: "Wet Leg"), lineup: nil,
+                            venue: .init(id: id(0xB, 101), name: "Alexandra Palace", city: "London", region: nil, country: "GB",
+                                         timezone: "Europe/London"),
+                            ticketURL: nil, songCount: 0),
+            CatalogEventDTO(eventID: id(0xF, 2), setlistfmID: "seed-radiohead", type: .show, name: "Radiohead",
+                            startsOn: ShowDay(iso: "2017-07-01")!, artist: .init(id: id(0xA, 102), name: "Radiohead"),
+                            venue: .init(id: id(0xB, 102), name: "Heaton Park", city: "Manchester", region: nil, country: "GB"),
+                            songCount: 24),
+        ]
     }
 
     /// Deterministic ids, so tests can deep-link to a seeded show.

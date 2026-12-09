@@ -8,20 +8,25 @@ GOING (ticket bought) → COUNTDOWN (≤30 days) → DAY-OF → RECAP (rate/capt
 
 **Stage 1** (this repo): data model, Sign in with Apple, add-a-show (search + manual), Home, show detail, countdown widget, first-party instrumentation, and offline-first sync.
 
+**Wave B** (iOS): Sync v2 (batched `apply_mutations`, field-level patches, incremental `pull_changes` with tombstones), local-first search, and the new IA from DESIGN §1–4: Home is one timeline (masthead count, Up next with a live countdown, upcoming stubs, "Still ringing" one-tap ratings, the archive as numbered ticket stubs by year, the colophon with Settings & privacy); the Show screen changes with the lifecycle phase; Add is a layer with one field where the date decides (plus "Paste ticket link"); ratings are a five-bar meter stored 1–10; removing a show is immediate with "Removed. Undo".
+
 ```
 ios/                      SwiftUI app (iOS 17+), generated with XcodeGen
   Packages/AftieKit/      Local Swift package, linked by the app and the widget:
     AftieCore             Foundation-only: ShowDay, lifecycle/countdown, widget snapshot,
                           rating scale, launch timeline, MetricKit shaping
-    AftieIngest           Ingestion pipeline (scaffold until M5)
+    AftieIngest           Search: NameNormalizer (same golden cases as the server), LocalSearchIndex,
+                          SearchMerger; PastedLink. Ingestion pipeline from M5
     AftieDesign           Design system: colour + Dynamic Type tokens (.type(_:)), poster,
                           ticket stub, FaderLine/skeletons (no spinners), motion + haptics
   Aftie/App               AppModel (session, lifecycle hooks), AppServices (deferred start),
                           entry point, background refresh
-  Aftie/Data              SwiftData models, DTOs, Backend protocol, SupabaseBackend,
-                          SyncEngine (outbox), ShowStore (single write path), WidgetBridge
+  Aftie/Data              SwiftData models + versioned schema/migration plan, wire shapes, Backend
+                          protocol, SupabaseBackend, SyncEngine (Sync v2), SyncMerge, BackgroundStore
+                          (@ModelActor), ShowStore (single write path), WidgetBridge, FakeBackend
   Aftie/Telemetry         LaunchClock (launch budget), MetricsSubscriber (MetricKit, no SDK)
-  Aftie/Features          Auth, Home, AddShow (search + manual), ShowDetail (+ recap editor)
+  Aftie/Features          Auth, Home (timeline + first night), Search (SearchController, one field),
+                          AddShow (layer + manual), ShowDetail (phases + RecapSheet), Settings
   AftieWidget/            Small + medium countdown widget
   AftieTests/             Lifecycle/countdown, offline-sync and launch-path tests (hosted)
   AftieUITests/           Launch smoke tests against the in-memory FakeBackend
@@ -101,16 +106,24 @@ Dates are stored as `date` / ISO `yyyy-MM-dd` strings (`ShowDay`), never as `Dat
 - The widget only receives what it renders: title, venue, city and dates for the next 5 shows.
 - Analytics events carry an event name and a couple of enum-valued properties. There are no device ids, IPs, or third-party SDKs.
 
-### Offline-first sync
+### Offline-first sync (Sync v2)
 ```
-UI change ─► SwiftData (instant) + PendingMutation (same save)
+UI change ─► SwiftData (instant) + PendingMutation (same save, with a per-field dirty mask)
                          │
-sync(): push outbox FIFO ─► pull entries ─► merge (unsynced local edits win)
+sync(): push the outbox in batches of ≤ 100 ─► apply_mutations (idempotent on the client mutation id)
+        ─► pull_changes(since: cursor) page by page ─► merge (fields with pending local edits win)
 ```
 - Sync runs on launch, on foreground, after every change, when connectivity returns (`NWPathMonitor`), and in the daily `BGAppRefreshTask`.
-- When several edits to the same entry pile up while offline, they coalesce into a single upsert.
-- Rejected mutations (RLS/constraint errors) are dead-lettered after 3 attempts so they can't wedge the queue.
+- `entry.patch` sends only the changed columns, so a rating on one phone and a line on another both survive. A patch folds into an unsent insert; a removal of a show the server never saw sends nothing.
+- A patch that comes back `conflict: gone` (deleted on another device first) is re-sent as an insert: a memory is never lost silently. Tombstones delete everywhere else.
+- When the server has pruned the tombstones a cursor needs, it answers `resync` and the client runs a full pull and sweep (also the first sync after updating from Stage 1).
+- Rejected ops are dead-lettered at once (the server's ledger would give the same answer again), so they can't wedge the queue.
+- Pages with more than 50 rows merge on `BackgroundStore` (a `@ModelActor`); the engine retains its `ModelContainer` and can be shut down, so a fire-and-forget sync never outlives its store.
+- Local data migrates through `AftieSchemaV1` (the frozen Stage 1 models) → `AftieSchemaV2` (lightweight). A store that won't open is moved aside, never silently swapped for an in-memory one.
 - Each session is persisted locally. The app opens straight to cached shows with no network.
+
+### Search: local first
+Every keystroke queries an on-device index of your own shows plus recently seen catalog shows (synchronous, well under 50ms for 5,000 shows); after a 120ms pause the merged setlist.fm + Ticketmaster search (`/events/search` v2) streams in below without moving any row already shown. In flight, the field's underline sweeps; past 150ms, skeleton rows. No spinners. Results group into "In your archive", "Coming up" and "Already been": the date decides. Pasted ticket links are cut to scheme, host and path on the phone before `/events/resolve-url` sees them.
 
 ### Launch path
 Nothing heavy runs before the first frame: launch opens SwiftData and reads one UserDefaults string, so a
@@ -131,9 +144,11 @@ After every local change, `WidgetBridge` writes a `WidgetSnapshot` to the App Gr
 
 | Criterion | How it's met | Verified |
 |---|---|---|
-| Install → first show in <30s | Sign-in screen = one line + Apple button; after the first sync a brand-new user gets the Add sheet automatically with the field focused; search is debounced at 280ms; tap a result to add it. Manual entry is 4 fields and works offline. | Needs a timed run on a device |
+| Install → first show in <30s | Sign-in screen = one line + Apple button; a brand-new user lands on the "first night" Home with the search field inline; local results answer at once, remote after 120ms; tap a result to add it. Manual entry is 4 fields and works offline. | Needs a timed run on a device |
+| Add an upcoming show in ≤ 2 taps; a past one in ≤ 3 taps and ≤ 6 characters | Add opens with the keyboard up; one field, the date decides | `AddShowTapBudgetTests` counts taps and characters |
+| Zero spinners | `FaderLine`, skeletons, optimistic writes | `NoSpinnerWaveBTests`, `LaunchTests` |
 | Widget updates within one refresh cycle | `reloadTimelines(ofKind:)` after every save (not budgeted while foregrounded) | Needs a device |
-| Airplane mode | Session restored locally; SwiftData cache; outbox; sync on reconnect | `OfflineSyncTests` (runs in CI on a simulator) |
+| Airplane mode | Session restored locally; SwiftData cache; outbox; sync on reconnect | `OfflineSyncTests`, `SyncV2Tests` (runs in CI on a simulator) |
 | Can't read another user's entries | RLS + `supabase/tests/rls_test.sql` (32 assertions, including writes, forged ownership, private catalog rows, anon) | ✅ Passes locally on Postgres 16; a mutation check (loosening the select policy) makes it fail |
 | Zero API keys in the binary | The setlist.fm key exists only in Edge Function secrets. `check-no-secrets.sh` scans source and the built `.app` (CI) for secret/service_role keys and privileged JWTs | ✅ Source scan clean; binary scan runs in CI |
 

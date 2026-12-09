@@ -1,49 +1,96 @@
 import AftieCore
 import AftieDesign
+import AftieIngest
 import SwiftUI
 
-/// Brand-new user. The whole screen is the prompt.
-struct FirstShowEmptyState: View {
-    let onAdd: (AddMode) -> Void
-    @State private var appeared = false
+/// "First night" Home (DESIGN §2.2): no shows yet, still no blank state. No. 0 in the masthead, a
+/// sample stub showing what the archive becomes, one line, and the search field right here on Home.
+struct FirstNightView: View {
+    let onAdded: (Entry) -> Void
+    let onOpen: (UUID) -> Void
+    let onByHand: (String) -> Void
+
+    @State private var controller: SearchController
+    @FocusState private var focused: Bool
+
+    init(store: ShowStore, onAdded: @escaping (Entry) -> Void, onOpen: @escaping (UUID) -> Void,
+         onByHand: @escaping (String) -> Void) {
+        self.onAdded = onAdded
+        self.onOpen = onOpen
+        self.onByHand = onByHand
+        _controller = State(initialValue: SearchController(store: store))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .bottomLeading) {
-                PosterArt(seed: "the lights are down", showGlyph: false)
-                LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom)
-                VStack(alignment: .leading, spacing: 14) {
-                    EqualizerBars()
-                    Text("THE LIGHTS ARE DOWN.")
-                        .font(Typeface.display(72))
-                        .foregroundStyle(Ink.paper)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.5)
-                    Text("Add the next show you’ve got a ticket for — or the one you still talk about.")
-                        .type(.serifM)
-                        .foregroundStyle(Ink.paper.opacity(0.85))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(22)
-            }
-            .frame(height: 460)
-            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .padding(.horizontal, 16)
-            .scaleEffect(appeared ? 1 : 0.97)
-            .opacity(appeared ? 1 : 0)
-
-            VStack(spacing: 12) {
-                EmberButton(title: "I’ve got a ticket", systemImage: "ticket.fill", fullWidth: true) { onAdd(.going) }
-                GhostButton(title: "Log a show I’ve been to") { onAdd(.attended) }
+            SampleStub()
+                .padding(.horizontal, 16)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(Copy.FirstNight.title)
+                    .type(.displayM)
+                    .foregroundStyle(Ink.paper)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("home.firstNight")
+                Text(Copy.FirstNight.body)
+                    .type(.serifM)
+                    .foregroundStyle(Ink.dim)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 20)
-            .padding(.top, 22)
-            .opacity(appeared ? 1 : 0)
-            .offset(y: appeared ? 0 : 16)
+            .padding(.top, 28)
+
+            SearchField(controller: controller, placeholder: Copy.FirstNight.field, focused: $focused)
+                .padding(.horizontal, 20)
+                .padding(.top, 24)
+            SearchResults(controller: controller, onChoose: choose, onByHand: onByHand)
         }
-        .onAppear {
-            withAnimation(.spring(response: 0.8, dampingFraction: 0.85)) { appeared = true }
+        .task { await controller.start() }
+    }
+
+    private func choose(_ row: SearchRow) {
+        switch controller.choose(row) {
+        case let .added(entry):
+            focused = false
+            controller.query = ""
+            onAdded(entry)
+        case let .open(id):
+            onOpen(id)
+        case .failed:
+            break
         }
+    }
+}
+
+/// "Show #1 goes here.": a stub at 60% with a dashed ember edge, so the empty archive already looks
+/// like what it will become.
+struct SampleStub: View {
+    var body: some View {
+        ZStack(alignment: .leading) {
+            StubShape(tearWidth: StubRow.tearWidth)
+                .fill(Ink.stage)
+            StubShape(tearWidth: StubRow.tearWidth)
+                .stroke(Ink.ember, style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
+            StubPerforation(tearWidth: StubRow.tearWidth)
+                .stroke(Ink.perforation, style: StubPerforation.style)
+            HStack(spacing: 0) {
+                VStack(spacing: 1) {
+                    Text("No.").type(.kickerS).foregroundStyle(Ink.dim)
+                    Text(StubNumber.format(1)).type(.numeralsM).foregroundStyle(Ink.paper)
+                }
+                .frame(width: StubRow.tearWidth)
+                Text(Copy.FirstNight.sampleStub)
+                    .type(.headlineM)
+                    .foregroundStyle(Ink.paper)
+                    .padding(.leading, 16)
+                Spacer()
+            }
+        }
+        .frame(height: 88)
+        .opacity(0.6)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Copy.FirstNight.sampleStub)
+        .accessibilityIdentifier("home.sampleStub")
     }
 }
 
@@ -70,16 +117,16 @@ struct EmptyCard: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
             Text(message)
-                .font(Typeface.serif(17, italic: true))
+                .type(.serifM)
                 .foregroundStyle(Ink.dim)
                 .fixedSize(horizontal: false, vertical: true)
             Button(action: action) {
                 HStack(spacing: 6) {
-                    Text(cta).font(.system(size: 16, weight: .heavy).width(.condensed))
+                    Text(cta).type(.headlineS)
                     Image(systemName: "arrow.right").font(.system(size: 13, weight: .black))
                 }
                 .foregroundStyle(Ink.ember)
-                .padding(.top, 4)
+                .frame(minHeight: 44)
             }
             .buttonStyle(PressableStyle())
         }

@@ -3,17 +3,21 @@ import AftieDesign
 import SwiftData
 import SwiftUI
 
+/// The Show (DESIGN §4.7): one screen that changes shape with the night. Going and countdown show
+/// the clock; day-of says tonight; recap asks how it was with a one-tap meter; archive keeps the
+/// rating, the line and the setlist. Removing is immediate, with undo on Home (no confirm dialog).
 struct ShowDetailView: View {
     @Environment(ShowStore.self) private var store
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Query private var matches: [Entry]
 
-    @State private var editing: EditSheet?
-    @State private var confirmDelete = false
+    @State private var layer: Layer?
     @State private var setlist: SetlistState = .idle
-    @State private var deleteTick = 0
+    @State private var removeTick = 0
+    @State private var meterRating: Int?
 
-    enum EditSheet: Identifiable {
+    enum Layer: Identifiable {
         case details, recap
         var id: Int { self == .details ? 0 : 1 }
     }
@@ -31,12 +35,12 @@ struct ShowDetailView: View {
             if let entry = matches.first {
                 content(entry)
             } else {
-                Color.clear.onAppear { dismiss() } // deleted (here or on another device)
+                Color.clear.onAppear { dismiss() } // removed (here, or on another device)
             }
         }
         .background(Ink.night.ignoresSafeArea())
         .toolbarBackground(.hidden, for: .navigationBar)
-        .haptic(.warning, trigger: deleteTick)
+        .haptic(.warning, trigger: removeTick)
     }
 
     @ViewBuilder
@@ -44,15 +48,22 @@ struct ShowDetailView: View {
         let phase = entry.phase()
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Hero(entry: entry, phase: phase)
+                Hero(entry: entry, phase: phase, showNumber: store.showNumber(for: entry))
 
                 VStack(alignment: .leading, spacing: 36) {
                     switch phase {
-                    case .going, .countdown, .dayOf:
+                    case .going, .countdown:
                         countdownPanel(entry)
-                    case .recap, .archive:
+                    case .dayOf:
+                        dayOfPanel(entry)
+                    case .recap:
                         recapPanel(entry)
                         setlistPanel(entry)
+                        nextUp(entry)
+                    case .archive:
+                        archivePanel(entry)
+                        setlistPanel(entry)
+                        nextUp(entry)
                     }
                     actions(entry)
                 }
@@ -66,12 +77,12 @@ struct ShowDetailView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     if entry.event?.isPrivate == true {
-                        Button("Edit details", systemImage: "pencil") { editing = .details }
+                        Button(Copy.Show.menuEdit, systemImage: "square.and.pencil") { layer = .details }
                     }
-                    if entry.status == .attended {
-                        Button("Rate & caption", systemImage: "star") { editing = .recap }
+                    if phase == .recap || phase == .archive {
+                        Button(Copy.Show.menuRate) { layer = .recap }
                     }
-                    Button("Remove show", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                    Button(Copy.Show.menuRemove, role: .destructive) { remove(entry) }
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 15, weight: .black))
@@ -80,78 +91,115 @@ struct ShowDetailView: View {
                         .background(.black.opacity(0.35), in: Circle())
                 }
                 .accessibilityLabel("More")
+                .accessibilityIdentifier("show.menu")
             }
         }
-        .confirmationDialog("Remove this show?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Remove", role: .destructive) {
-                deleteTick += 1
-                try? store.delete(entry)
-                dismiss()
-            }
-        } message: {
-            Text("It’ll be removed from all your devices.")
-        }
-        .sheet(item: $editing) { sheet in
+        .sheet(item: $layer) { sheet in
             switch sheet {
             case .details:
                 NavigationStack { ManualEntryView(editing: entry) { _ in } }
                     .presentationBackground(Ink.night)
+                    .presentationCornerRadius(28)
             case .recap:
-                RecapEditor(entry: entry)
-                    .presentationBackground(Ink.night)
+                RecapSheet(entry: entry)
                     .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+                    .presentationBackground(Ink.night)
+                    .presentationCornerRadius(28)
             }
         }
-        .task(id: entry.id) { await loadSetlist(entry) }
+        .task(id: entry.id) {
+            meterRating = entry.rating
+            await loadSetlist(entry)
+        }
+        .onChange(of: entry.rating) { _, new in meterRating = new }
     }
 
-    // MARK: - Panels
+    // MARK: - Phase panels
 
     private func countdownPanel(_ entry: Entry) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Kicker(entry.phase() == .dayOf ? "It’s today" : "Countdown", color: Ink.ember)
+            Kicker(Copy.phaseKicker(entry.phase()), color: Ink.ember)
             CountdownDigits(start: entry.start, end: entry.end, size: 64)
-            Text("Counting to ~8 PM doors, local time.")
-                .type(.serifS)
-                .foregroundStyle(Ink.dim)
+            Text(Copy.countdownLine(start: entry.start, today: .today()))
+                .type(.serifM)
+                .foregroundStyle(Ink.paper.opacity(0.85))
+            if entry.event?.doorsAt == nil {
+                Text(Copy.Show.doorsFootnote)
+                    .type(.serifS)
+                    .foregroundStyle(Ink.dim)
+            }
         }
     }
 
-    @ViewBuilder
+    private func dayOfPanel(_ entry: Entry) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Kicker(Copy.phaseKicker(.dayOf), color: Ink.ember)
+            Text(Copy.countdownLine(start: entry.start, today: .today(), doors: doorsText(entry)))
+                .type(.displayM)
+                .foregroundStyle(Ink.paper)
+            CountdownDigits(start: entry.start, end: entry.end, size: 54)
+        }
+    }
+
+    /// Recap, unrated: one tap on the meter keeps the rating right here.
     private func recapPanel(_ entry: Entry) -> some View {
-        Button { editing = .recap } label: {
+        VStack(alignment: .leading, spacing: 14) {
+            Kicker(Copy.Recap.kicker, color: Ink.ember)
+            Text(Copy.Recap.question)
+                .type(.serifL)
+                .foregroundStyle(Ink.paper)
+            RatingMeter(rating: $meterRating, size: .full) { value in
+                try? store.rate(entry, value)
+            }
+            if let label = RatingMeterMath.label(meterRating) {
+                Kicker(label, color: Ink.dim)
+            }
+            if let caption = entry.caption, !caption.isEmpty {
+                quote(caption)
+            }
+            Button { layer = .recap } label: {
+                HStack(spacing: 6) {
+                    Text(entry.caption == nil ? Copy.Recap.addLine : Copy.Show.menuRate).type(.headlineS)
+                    Image(systemName: "arrow.right").font(.system(size: 13, weight: .black))
+                }
+                .foregroundStyle(Ink.ember)
+                .frame(minHeight: 44)
+            }
+            .buttonStyle(PressableStyle())
+            .accessibilityIdentifier("show.addLine")
+        }
+    }
+
+    /// Archive: the meter, the number, the line.
+    private func archivePanel(_ entry: Entry) -> some View {
+        Button { layer = .recap } label: {
             VStack(alignment: .leading, spacing: 12) {
-                Kicker("Your night", color: Ink.ember)
+                Kicker(Copy.Recap.kicker, color: Ink.ember)
                 if let rating = entry.rating {
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text("\(rating)").type(.numeralsXL).foregroundStyle(Ink.paper)
-                        Text("/10").type(.headlineM).foregroundStyle(Ink.faint)
+                    HStack(alignment: .lastTextBaseline, spacing: 14) {
+                        Text(RatingScale.display(rating)).type(.numeralsXL).foregroundStyle(Ink.paper)
+                        MiniRatingMeter(rating: rating).scaleEffect(2, anchor: .bottomLeading).frame(width: 46, height: 28,
+                                                                                                    alignment: .bottomLeading)
                     }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Rated \(RatingScale.spoken(rating))")
                 }
                 if let caption = entry.caption, !caption.isEmpty {
-                    Text("“\(caption)”")
-                        .font(Typeface.serif(21, italic: true))
-                        .foregroundStyle(Ink.paper)
-                        .multilineTextAlignment(.leading)
-                }
-                if !entry.isRecapped {
-                    Text("How was it? Rate it while it’s still ringing in your ears.")
-                        .type(.serifM)
-                        .foregroundStyle(Ink.dim)
-                        .multilineTextAlignment(.leading)
-                    HStack(spacing: 6) {
-                        Text("Rate this show").font(.system(size: 16, weight: .heavy).width(.condensed))
-                        Image(systemName: "arrow.right").font(.system(size: 13, weight: .black))
-                    }
-                    .foregroundStyle(Ink.ember)
+                    quote(caption)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
-            .background(Ink.stage, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Ink.hairline))
         }
         .buttonStyle(PressableStyle(scale: 0.98))
+    }
+
+    private func quote(_ text: String) -> some View {
+        Text("\u{201C}\(text)\u{201D}")
+            .font(Typeface.serif(21, italic: true))
+            .foregroundStyle(Ink.paper)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder
@@ -161,7 +209,7 @@ struct ShowDetailView: View {
                 Text("Setlist").type(.headlineL).foregroundStyle(Ink.paper).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if case let .loaded(s) = setlist {
-                    Kicker("\(s.sets.reduce(0) { $0 + $1.songs.count }) songs", color: Ink.dim)
+                    Kicker(Copy.Show.songs(s.sets.reduce(0) { $0 + $1.songs.count }), color: Ink.dim)
                 }
             }
             Rule()
@@ -169,13 +217,39 @@ struct ShowDetailView: View {
             case .idle, .loading:
                 SkeletonLines(widths: [180, 140, 220, 160, 120, 200], label: "Loading the setlist")
             case .empty:
-                Text(entry.event?.isPrivate == true ? "Added by hand — no setlist on record." : "No setlist on record for this one.")
-                    .font(Typeface.serif(17, italic: true)).foregroundStyle(Ink.dim)
+                Text(Copy.Show.noSetlist)
+                    .type(.serifM).foregroundStyle(Ink.dim)
             case .offline:
-                Text("The setlist will load when you’re back online.")
-                    .font(Typeface.serif(17, italic: true)).foregroundStyle(Ink.dim)
+                Text(Copy.Show.offlineSetlist)
+                    .type(.serifM).foregroundStyle(Ink.dim)
             case let .loaded(s):
                 SetlistBody(setlist: s)
+            }
+        }
+    }
+
+    /// H25, only at the foot of the most recent show: the next show is the cure.
+    @ViewBuilder
+    private func nextUp(_ entry: Entry) -> some View {
+        if let n = store.showNumber(for: entry), n == store.attendedCount() {
+            let next = store.nextUpcoming()
+            VStack(alignment: .leading, spacing: 10) {
+                Rule()
+                if let next {
+                    Text(Copy.nextUp(artist: next.title, days: ShowDay.today().days(until: next.start)))
+                        .type(.serifM)
+                        .foregroundStyle(Ink.paper)
+                } else {
+                    Button { model.deepLink = .add } label: {
+                        HStack(spacing: 6) {
+                            Text(Copy.nextUp(artist: nil, days: nil)).type(.headlineS)
+                            Image(systemName: "arrow.right").font(.system(size: 13, weight: .black))
+                        }
+                        .foregroundStyle(Ink.ember)
+                        .frame(minHeight: 44)
+                    }
+                    .buttonStyle(PressableStyle())
+                }
             }
         }
     }
@@ -183,16 +257,26 @@ struct ShowDetailView: View {
     private func actions(_ entry: Entry) -> some View {
         HStack(spacing: 12) {
             if entry.event?.isPrivate == true {
-                GhostButton(title: "Edit") { editing = .details }
-            } else if entry.status == .attended {
-                GhostButton(title: "Edit recap") { editing = .recap }
+                GhostButton(title: "Edit") { layer = .details }
             }
             Spacer()
-            Button(role: .destructive) { confirmDelete = true } label: {
-                Text("Remove").font(.subheadline.weight(.semibold)).foregroundStyle(Ink.dim)
-            }
         }
         .padding(.top, 8)
+    }
+
+    private func doorsText(_ entry: Entry) -> String? {
+        guard let doors = entry.event?.doorsAt else { return nil }
+        var style = Date.FormatStyle.dateTime.hour().minute()
+        if let tz = entry.event?.venue?.timezone.flatMap(TimeZone.init(identifier:)) { style.timeZone = tz }
+        return doors.formatted(style)
+    }
+
+    // MARK: - Actions
+
+    private func remove(_ entry: Entry) {
+        removeTick += 1
+        try? store.remove(entry)
+        dismiss()
     }
 
     // MARK: - Data
@@ -221,6 +305,7 @@ struct ShowDetailView: View {
 private struct Hero: View {
     let entry: Entry
     let phase: ShowPhase
+    let showNumber: Int?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -231,9 +316,9 @@ private struct Hero: View {
                 LinearGradient(colors: [.clear, Ink.night.opacity(0.4), Ink.night], startPoint: .top, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 8) {
-                        Kicker(entry.event?.type == .festival ? "Festival" : "Live", color: Ink.ember)
+                        Kicker(kicker, color: Ink.ember)
                         Text("·").foregroundStyle(Ink.faint)
-                        Kicker(label(phase), color: Ink.paper.opacity(0.8))
+                        Kicker(Copy.phaseKicker(phase), color: Ink.paper.opacity(0.8))
                     }
                     Text(entry.title.uppercased())
                         .type(.displayXL)
@@ -267,14 +352,10 @@ private struct Hero: View {
         return entry.start.longText
     }
 
-    private func label(_ p: ShowPhase) -> String {
-        switch p {
-        case .going: "Got tickets"
-        case .countdown: "Counting down"
-        case .dayOf: "Today"
-        case .recap: "Fresh memory"
-        case .archive: "In the archive"
-        }
+    /// "Show #48" once it happened; "Festival" or "Live" before.
+    private var kicker: String {
+        if let showNumber { return "Show #\(showNumber)" }
+        return entry.event?.type == .festival ? "Festival" : "Live"
     }
 }
 
