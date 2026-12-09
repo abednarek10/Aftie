@@ -12,7 +12,7 @@ Two streams run in parallel. iOS is serial, because it all lives in one project.
 
 ## Wave B
 | iOS | **M2-client** Sync v2; **M4** local-first search; **new IA**: Home timeline + Show (DESIGN §1–4), one search field where the date decides, stub archive, 5-bar rating |
-| Backend | `parse` function (Claude haiku, redaction, quota); `jobs` (eviction, tour refresh, push sender) |
+| Backend | `parse` function (Claude haiku, redaction, quota); `jobs` (eviction, tour refresh, push sender); **fix `pull_changes` paging gap** (a row whose transaction commits late can be skipped; page by commit-ordered sequence instead); JamBase source once licensed (D6) |
 
 ## Wave C
 | iOS | **M5** ingest core + Share Extension; **M6** OCR / on-device model / Claude fallback; **M8** Find my shows (photos + calendar + venue gazetteer + reveal), pulled forward by D10; **M7** setlist.fm attended + CSV import |
