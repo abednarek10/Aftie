@@ -70,8 +70,9 @@ struct SyncV2Tests {
         await seeded([show])
         await backend.setOnline(false)
         try phone.store.add(show)
-        await backend.setOnline(true)
+        await phone.sync.drain() // the kicked sync has failed offline; nothing else is running
         await backend.loseNextResponse()
+        await backend.setOnline(true)
         await phone.sync.sync()
         #expect(phone.pending().count == 2, "the batch stays queued when the reply is lost")
 

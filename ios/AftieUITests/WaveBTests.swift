@@ -58,9 +58,9 @@ final class AddShowTapBudgetTests: XCTestCase {
         XCTAssertEqual(app.activityIndicators.count, 0, "no spinner while searching")
         counter.tap(row)
 
-        let stamp = AftieUITest.element(app, "add.stamp")
-        XCTAssertTrue(stamp.waitForExistence(timeout: 5), "the Stamp confirms it")
-        XCTAssertTrue(stamp.waitToDisappear(timeout: 10), "the layer goes away by itself")
+        // The Stamp lasts 0.85s, often less than XCUITest's idle wait after a tap, so check the
+        // outcome instead: the layer goes away by itself and the show is on Home.
+        XCTAssertTrue(AftieUITest.element(app, "add.search").waitToDisappear(timeout: 10), "the layer goes away by itself")
         let onHome = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Alexandra Palace'")).firstMatch
         if !onHome.waitForExistence(timeout: 5) { app.swipeUp() }
         XCTAssertTrue(onHome.waitForExistence(timeout: 10), "the new show is in Up next on Home")
@@ -78,9 +78,11 @@ final class AddShowTapBudgetTests: XCTestCase {
         let row = AftieUITest.element(app, Seed.radiohead2017)
         XCTAssertTrue(row.waitForExistence(timeout: 15), "the year narrows the search: 2017")
         counter.tap(row)
-        let stamp = AftieUITest.element(app, "add.stamp")
-        XCTAssertTrue(stamp.waitForExistence(timeout: 5))
-        XCTAssertTrue(stamp.label.contains("Show #"), "a past show is stamped with its Show number: \(stamp.label)")
+        XCTAssertTrue(AftieUITest.element(app, "add.search").waitToDisappear(timeout: 10), "the layer goes away by itself")
+        // 2017 is the oldest show in the seeded archive, so it files in as Show 1.
+        let stub = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Show 1. Radiohead'")).firstMatch
+        for _ in 0..<6 where !stub.exists { app.swipeUp() }
+        XCTAssertTrue(stub.waitForExistence(timeout: 10), "the past show is in the archive as a numbered stub")
 
         print("TAP-BUDGET past: taps=\(counter.taps) characters=\(counter.characters)")
         XCTAssertLessThanOrEqual(counter.taps, 3, "NORTH_STAR: log a past show in ≤ 3 taps")
