@@ -1,4 +1,5 @@
 import AftieCore
+import AftieIngest
 import Foundation
 import Testing
 @testable import Aftie
@@ -146,5 +147,50 @@ struct WireTests {
         let r = try WireDates.decoder.decode(ResolveURLResult.self, from: Data(unresolved.utf8))
         #expect(r.status == "unresolved")
         #expect(r.events.isEmpty)
+    }
+
+    @Test func aKeptPhotoSendsOnlyItsCloudIdentifier() throws {
+        let row = EntryPhotoRow(id: UUID(), entryID: UUID(), cloudIdentifier: "ABC123:001:Ld3z", position: 1)
+        let wire = try object(WireMutation.encode(OutboxItem(id: UUID(), mutation: .upsertEntryPhoto(row))))
+        #expect(wire["op"] == .string("entry_photo.upsert"))
+        let data = try object(try #require(wire["data"]))
+        #expect(Set(data.keys) == ["id", "entry_id", "cloud_identifier", "position"], "no local id, no time, no place")
+        #expect(data["cloud_identifier"] == .string("ABC123:001:Ld3z"))
+        let m = Mutation.upsertEntryPhoto(row)
+        #expect(m.entryID == row.entryID)
+        #expect(m.fieldsMask == "photos", "tied to the show, but it dirties no entry column")
+    }
+
+    @Test func resolveAnswersDecodeInTupleOrder() throws {
+        let a = UUID(), b = UUID()
+        func card(_ id: UUID, _ artist: String) -> String {
+            """
+            {"event_id":"\(id)","setlistfm_id":"s1","ticketmaster_id":null,"type":"show","name":"\(artist)","starts_on":"2025-11-02",
+             "ends_on":null,"starts_at":null,"doors_at":null,"status":"scheduled","artist":{"id":"\(UUID())","name":"\(artist)"},
+             "lineup":null,"venue":{"id":"\(UUID())","name":"Royal Albert Hall","city":"London","region":null,"country":"GB"},
+             "ticket_url":null,"song_count":21}
+            """
+        }
+        let json = """
+        {"matches":[
+          {"kind":"tuple","idx":1,"candidates":[]},
+          {"kind":"tuple","idx":0,"candidates":[{"event":\(card(a, "Wilco")),"artist_sim":null,"venue_sim":1,"date_sim":1},
+                                                 {"event":{"broken":true},"artist_sim":null,"venue_sim":1,"date_sim":1}]},
+          {"kind":"tuple","idx":2,"candidates":[{"event":\(card(b, "Big Thief")),"artist_sim":0.97,"venue_sim":null,"date_sim":0.6}]},
+          {"kind":"tuple","idx":3,"candidates":[],"error":"invalid"}
+        ],"partial":false}
+        """
+        let r = try WireDates.decoder.decode(ResolveResponse.self, from: Data(json.utf8))
+        let answers = r.answers(tupleCount: 4)
+        #expect(answers.count == 4)
+        #expect(answers[0]?.map(\.eventKey) == [a.uuidString], "a malformed candidate is skipped, not fatal")
+        #expect(answers[0]?.first?.venueSim == 1)
+        #expect(answers[1]?.isEmpty == true, "nothing there")
+        #expect(answers[2]?.first?.dateSim == 0.6)
+        #expect(answers[3] == nil, "an invalid tuple is not an answer")
+
+        let partial = #"{"matches":[{"kind":"tuple","idx":0,"candidates":[]}],"partial":true}"#
+        let p = try WireDates.decoder.decode(ResolveResponse.self, from: Data(partial.utf8))
+        #expect(p.answers(tupleCount: 1)[0] == nil, "out of time is not 'nothing there'")
     }
 }

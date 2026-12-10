@@ -183,6 +183,7 @@ final class SearchController {
     func paste(_ url: URL) {
         linkPhase = .resolving
         linkRows = []
+        store.track("link_pasted")
         Task { [weak self] in
             guard let self else { return }
             do {

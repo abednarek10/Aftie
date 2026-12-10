@@ -1,4 +1,5 @@
 import AftieCore
+import AftieIngest
 import Foundation
 
 // Sync v2 and search v2 wire shapes. Contracts: supabase/migrations/20261209000000_sync_v2.sql
@@ -142,6 +143,7 @@ enum WireMutation {
         case .updateProfile: "profile.patch"
         case .track: "analytics.track"
         case .diagnostic: "diagnostic.report"
+        case .upsertEntryPhoto: "entry_photo.upsert"
         }
     }
 
@@ -162,6 +164,8 @@ enum WireMutation {
         case let .track(row):
             return try .encoding(row)
         case let .diagnostic(row):
+            return try .encoding(row)
+        case let .upsertEntryPhoto(row):
             return try .encoding(row)
         }
     }
@@ -661,4 +665,76 @@ struct ResolveURLResult: Decodable, Sendable, Equatable {
     }
 
     var events: [CatalogEventDTO] { matches.map(\.event) }
+}
+
+// MARK: - /resolve (Find my shows)
+
+struct ResolveRequest: Encodable, Sendable {
+    let tuples: [ResolveTuple]
+}
+
+/// `{matches: [{kind, idx, candidates: [{event, artist_sim, venue_sim, date_sim}], error?}], partial}`.
+struct ResolveResponse: Decodable, Sendable {
+    struct Candidate: Decodable, Sendable {
+        let event: CatalogEventDTO
+        let artistSim: Double?
+        let venueSim: Double?
+        let dateSim: Double
+
+        enum CodingKeys: String, CodingKey {
+            case event
+            case artistSim = "artist_sim"
+            case venueSim = "venue_sim"
+            case dateSim = "date_sim"
+        }
+    }
+
+    struct Match: Decodable, Sendable {
+        let kind: String
+        let idx: Int
+        let candidates: [Candidate]
+        let error: String?
+
+        enum CodingKeys: String, CodingKey { case kind, idx, candidates, error }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            kind = try c.decode(String.self, forKey: .kind)
+            idx = try c.decode(Int.self, forKey: .idx)
+            // One odd row must not sink the batch.
+            let raw = (try? c.decode([LenientCandidate].self, forKey: .candidates)) ?? []
+            candidates = raw.compactMap(\.value)
+            error = try c.decodeIfPresent(String.self, forKey: .error)
+        }
+    }
+
+    struct LenientCandidate: Decodable, Sendable {
+        let value: Candidate?
+        init(from decoder: Decoder) throws { value = try? Candidate(from: decoder) }
+    }
+
+    let matches: [Match]
+    let partial: Bool
+
+    enum CodingKeys: String, CodingKey { case matches, partial }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        matches = try c.decodeIfPresent([Match].self, forKey: .matches) ?? []
+        partial = try c.decodeIfPresent(Bool.self, forKey: .partial) ?? false
+    }
+
+    /// One answer per tuple, in order. A tuple the server didn't answer, or answered with nothing while
+    /// the response is `partial` (it ran out of time), is nil: "not looked up", not "nothing there".
+    func answers(tupleCount: Int) -> [[CatalogMatch<CatalogEventDTO>]?] {
+        var out = [[CatalogMatch<CatalogEventDTO>]?](repeating: nil, count: tupleCount)
+        for m in matches where m.kind == "tuple" && m.idx >= 0 && m.idx < tupleCount && m.error == nil {
+            if m.candidates.isEmpty && partial { continue }
+            out[m.idx] = m.candidates.map {
+                CatalogMatch(event: $0.event, eventKey: $0.event.eventID.uuidString, artistSim: $0.artistSim, venueSim: $0.venueSim,
+                             dateSim: $0.dateSim)
+            }
+        }
+        return out
+    }
 }

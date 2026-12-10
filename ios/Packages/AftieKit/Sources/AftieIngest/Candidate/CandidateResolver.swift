@@ -10,7 +10,9 @@ import Foundation
 /// The network is a closure (`lookup`), so tests and the app's FakeBackend plug in without a server.
 /// Nothing but `IngestCandidate.tuple` (artist and/or venue, city, vendor venue id, day) is passed to it.
 public struct CandidateResolver<Event: Sendable>: Sendable {
-    public typealias Lookup = @Sendable ([ResolveTuple]) async throws -> [[CatalogMatch<Event>]]
+    /// One answer per tuple, in order. `nil` for a tuple means "not looked up" (the server ran out of
+    /// time for it); an empty array means "the catalog has nothing for that night".
+    public typealias Lookup = @Sendable ([ResolveTuple]) async throws -> [[CatalogMatch<Event>]?]
 
     public var existing: [ExistingShow]
     public var dismissed: Set<String>
@@ -89,7 +91,7 @@ public struct CandidateResolver<Event: Sendable>: Sendable {
         let tuples = batch.map(\.tuple)
         do {
             let answers = try await lookup(tuples)
-            return batch.enumerated().map { i, c in score(c, matches: i < answers.count ? answers[i] : []) }
+            return batch.enumerated().map { i, c in score(c, matches: i < answers.count ? answers[i] : nil) }
         } catch {
             return batch.map { score($0, matches: nil) }
         }

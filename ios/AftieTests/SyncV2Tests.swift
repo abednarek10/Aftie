@@ -134,7 +134,7 @@ struct SyncV2Tests {
         #expect(server?.rating == 9, "the patch came back gone and was re-sent as an insert")
         #expect(phone.entry(entry.id)?.rating == 9, "the tombstone didn't delete the resurrected show")
         let tracked = await backend.analytics
-        #expect(tracked.contains { $0.properties["fields"] == "resurrected" })
+        #expect(tracked.contains { $0.name == "entry_resurrected" })
         await phone.sync.shutdown()
     }
 

@@ -196,6 +196,8 @@ final class AppModel {
     private func wipeLocalData() {
         let ctx = container.mainContext
         try? ctx.delete(model: PendingMutation.self)
+        try? ctx.delete(model: EntryPhoto.self)
+        try? ctx.delete(model: IngestDismissal.self)
         try? ctx.delete(model: SyncCursor.self)
         try? ctx.delete(model: CachedSetlist.self)
         try? ctx.delete(model: Entry.self)

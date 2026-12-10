@@ -136,6 +136,21 @@ struct EntryRow: Codable, Sendable, Equatable {
     }
 }
 
+/// `entry_photo.upsert`: the opaque `PHCloudIdentifier` string and a position. Never pixels, EXIF,
+/// location, capture time or the device-local identifier (DATA_MODEL §5.4, §10).
+struct EntryPhotoRow: Codable, Sendable, Equatable {
+    let id: UUID
+    let entryID: UUID
+    let cloudIdentifier: String
+    let position: Int
+
+    enum CodingKeys: String, CodingKey {
+        case id, position
+        case entryID = "entry_id"
+        case cloudIdentifier = "cloud_identifier"
+    }
+}
+
 struct VenueRow: Codable, Sendable, Equatable {
     let id: UUID
     let name: String

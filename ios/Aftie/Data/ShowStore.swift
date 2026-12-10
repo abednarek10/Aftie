@@ -31,7 +31,8 @@ final class ShowStore {
         sync.onLocalDataChanged = { [weak self] in self?.refreshWidget() }
     }
 
-    enum Source: String { case search, manual, link = "share" }
+    /// How a show got here: the server's `entry_origin` (a pasted link is `link`, not `share`).
+    enum Source: String { case search, manual, link, photos, calendar }
 
     // MARK: - Add
 
@@ -45,7 +46,7 @@ final class ShowStore {
         entry.addedViaRaw = source.rawValue
         context.insert(entry)
         try enqueue(.upsertEntry(row(for: entry)))
-        try enqueue(.track(analytics("show_added", ["status": entry.status.rawValue, "source": source == .manual ? "manual" : "search"])))
+        try enqueue(.track(analytics("show_added", ["status": entry.status.rawValue, "source": source.rawValue])))
         try commit()
         return entry
     }
@@ -94,6 +95,111 @@ final class ShowStore {
         try enqueue(.track(analytics("show_added", ["status": entry.status.rawValue, "source": Source.manual.rawValue])))
         try commit()
         return entry
+    }
+
+    // MARK: - Keep what a scan found (Find my shows)
+
+    /// One show from the reveal: a catalog match, or (no match) the night as a private show.
+    struct KeptShow {
+        var match: CatalogEventDTO?
+        var title: String
+        var venue: String?
+        var city: String?
+        var day: ShowDay
+        var endDay: ShowDay?
+        var source: Source
+        /// `PHAsset.localIdentifier`s of the night's photos, oldest first (local only).
+        var photoIDs: [String] = []
+    }
+
+    /// Photos attached per show: a few, evenly spaced through the night (DESIGN §3.4).
+    static let photosPerShow = 3
+
+    /// "Keep all N": every kept show in one save, each with its outbox rows, and one analytics event for
+    /// the batch. Photos go along as opaque cloud identifiers only (D12); a photo without one stays on
+    /// this phone. Shows already in the archive are skipped. Returns the new entries.
+    @discardableResult
+    func keepScanned(_ shows: [KeptShow], cloudIdentifiers: [String: String] = [:]) throws -> [Entry] {
+        var added: [Entry] = []
+        var seenEvents = Set<UUID>()
+        let now = Date.now
+        for show in shows {
+            let entry: Entry
+            if let match = show.match {
+                guard seenEvents.insert(match.eventID).inserted, context.entry(forEventID: match.eventID) == nil else { continue }
+                let event = context.upsert(match, seen: now)
+                entry = Entry(userID: userID, event: event, status: Self.status(start: match.startsOn, end: match.endsOn))
+                entry.addedViaRaw = show.source.rawValue
+                context.insert(entry)
+                try enqueue(.upsertEntry(row(for: entry)))
+            } else {
+                let name = show.title.trimmed
+                guard !name.isEmpty else { continue }
+                let artist = Artist(name: name, isPrivate: true)
+                context.insert(artist)
+                let venue = show.venue?.trimmed.nilIfEmpty.map { Venue(name: $0, city: show.city?.trimmed.nilIfEmpty, isPrivate: true) }
+                if let venue { context.insert(venue) }
+                let event = LiveEvent(type: Self.looksLikeFestival(name) || show.endDay != nil ? .festival : .show, name: name,
+                                      venue: venue, startsOn: show.day, endsOn: show.endDay, isPrivate: true)
+                context.insert(event)
+                event.lineup = [LineupSlot(event: event, artist: artist, billingOrder: 0)]
+                entry = Entry(userID: userID, event: event, status: Self.status(start: show.day, end: show.endDay))
+                entry.addedViaRaw = show.source.rawValue
+                context.insert(entry)
+                try enqueue(.upsertManualEvent(bundle(for: event, artist: artist, venue: venue)))
+                try enqueue(.upsertEntry(row(for: entry)))
+            }
+            for (position, local) in Self.evenlySpaced(show.photoIDs, count: Self.photosPerShow).enumerated() {
+                let cloud = cloudIdentifiers[local]
+                let photo = EntryPhoto(entryID: entry.id, localIdentifier: local, cloudIdentifier: cloud, position: position)
+                context.insert(photo)
+                if let cloud {
+                    try enqueue(.upsertEntryPhoto(EntryPhotoRow(id: photo.id, entryID: entry.id, cloudIdentifier: cloud, position: position)))
+                }
+            }
+            added.append(entry)
+        }
+        guard !added.isEmpty else { return [] }
+        try enqueue(.track(analytics("onboarding_shows_added", ["count": IngestAnalytics.bucket(added.count)])))
+        try commit()
+        return added
+    }
+
+    /// Up to `count` items spread evenly from first to last (the first and last of the night included).
+    static func evenlySpaced<T>(_ items: [T], count: Int) -> [T] {
+        guard items.count > count, count > 1 else { return Array(items.prefix(count)) }
+        let step = Double(items.count - 1) / Double(count - 1)
+        return (0..<count).map { items[Int((Double($0) * step).rounded())] }
+    }
+
+    func photos(for entryID: UUID) -> [EntryPhoto] {
+        (try? context.fetch(FetchDescriptor<EntryPhoto>(predicate: #Predicate { $0.entryID == entryID },
+                                                        sortBy: [SortDescriptor(\.position)]))) ?? []
+    }
+
+    /// "Not a show": remembered as a hash, never suggested again.
+    func dismissSuggestion(key: String) {
+        guard context.first(#Predicate<IngestDismissal> { $0.key == key }) == nil else { return }
+        context.insert(IngestDismissal(key: key))
+        try? context.save()
+    }
+
+    func dismissedSuggestionKeys() -> Set<String> {
+        Set(((try? context.fetch(FetchDescriptor<IngestDismissal>())) ?? []).map(\.key))
+    }
+
+    /// The archive as the scan's deduper sees it.
+    func existingShows() -> [ExistingShow] {
+        ((try? context.fetch(FetchDescriptor<Entry>())) ?? []).map { e in
+            ExistingShow(entryID: e.id.uuidString, eventKey: (e.eventID ?? e.event?.id)?.uuidString, day: e.start, endDay: e.end,
+                         venue: e.event?.venue?.name, headliner: e.event?.headliner?.name ?? e.event?.name,
+                         externalRefs: e.event?.externalIDs ?? [:])
+        }
+    }
+
+    /// Normalised names of every artist in the archive (the calendar classifier's "known artists").
+    func knownArtistNames() -> Set<String> {
+        Set(((try? context.fetch(FetchDescriptor<Artist>())) ?? []).map { NameNormalizer.normalize($0.name) }.filter { !$0.isEmpty })
     }
 
     // MARK: - Edit
@@ -227,11 +333,16 @@ final class ShowStore {
     func flushRemovals(kick: Bool = true) {
         let held = (try? context.fetch(FetchDescriptor<PendingMutation>(predicate: #Predicate { $0.notBefore != nil }))) ?? []
         for row in held { row.notBefore = nil }
+        let removalTracked = lastRemoval != nil
+        if let r = lastRemoval { try? enqueue(.track(analytics("entry_removed", ["origin": r.addedVia ?? "unknown"]))) }
         if let r = lastRemoval, r.eventIsPrivate, let ev = context.liveEvent(id: r.eventID), context.entry(forEventID: ev.id) == nil {
             context.delete(ev)
         }
+        if let r = lastRemoval, context.entry(id: r.entryID) == nil {
+            for p in photos(for: r.entryID) { context.delete(p) } // the server cascades its rows
+        }
         lastRemoval = nil
-        guard !held.isEmpty || kick else { return }
+        guard !held.isEmpty || kick || removalTracked else { return }
         try? context.save()
         if kick { sync.kick() }
     }
@@ -240,6 +351,8 @@ final class ShowStore {
     func delete(_ entry: Entry) throws {
         let event = entry.event
         _ = try enqueueRemoval(entry, notBefore: nil)
+        try enqueue(.track(analytics("entry_removed", ["origin": entry.addedViaRaw ?? "unknown"])))
+        for p in photos(for: entry.id) { context.delete(p) }
         context.delete(entry)
         if let event, event.isPrivate { context.delete(event) }
         try commit()

@@ -1,3 +1,4 @@
+import AftieIngest
 import Foundation
 import Supabase
 
@@ -72,6 +73,20 @@ final class SupabaseBackend: Backend, @unchecked Sendable {
                 decoder: decoder
             )
         }
+    }
+
+    /// Find my shows: tuples only (artist and/or venue, city, vendor venue id, day). Never coordinates,
+    /// counts or calendar text (`IngestCandidate.tuple` builds them from a whitelist).
+    func resolve(_ tuples: [ResolveTuple]) async throws -> [[CatalogMatch<CatalogEventDTO>]?] {
+        guard !tuples.isEmpty else { return [] }
+        let response: ResolveResponse = try await mapErrors {
+            try await client.functions.invoke(
+                "events/resolve",
+                options: FunctionInvokeOptions(body: ResolveRequest(tuples: tuples)),
+                decoder: decoder
+            )
+        }
+        return response.answers(tupleCount: tuples.count)
     }
 
     func setlist(eventID: UUID) async throws -> SetlistDTO {

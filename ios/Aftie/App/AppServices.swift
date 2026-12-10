@@ -1,4 +1,5 @@
 import AftieCore
+import AftieIngest
 import Foundation
 import Supabase
 
@@ -45,6 +46,7 @@ final class LazyBackend: Backend, @unchecked Sendable {
     func search(_ query: String, mode: SearchMode) async throws -> SearchPage { try await backend.search(query, mode: mode) }
     func resolveURL(_ url: URL) async throws -> ResolveURLResult { try await backend.resolveURL(url) }
     func setlist(eventID: UUID) async throws -> SetlistDTO { try await backend.setlist(eventID: eventID) }
+    func resolve(_ tuples: [ResolveTuple]) async throws -> [[CatalogMatch<CatalogEventDTO>]?] { try await backend.resolve(tuples) }
 }
 
 /// Everything that starts after the first frame (`AppModel.startServices()`): auth, MetricKit.

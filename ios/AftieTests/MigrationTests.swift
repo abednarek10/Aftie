@@ -90,6 +90,33 @@ struct MigrationTests {
         try assertMigrated(url)
     }
 
+    /// Wave B stores (V2) gain the Find my shows tables (V3) and keep everything else.
+    @Test func aV2StoreMigratesToV3() throws {
+        let url = try tempStore()
+        do {
+            let schema = Schema(versionedSchema: AftieSchemaV2.self)
+            let v2 = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url))
+            let ctx = ModelContext(v2)
+            let venue = Venue(name: "O2 Academy Brixton", city: "London", isPrivate: false)
+            let event = LiveEvent(id: eventID, type: .show, name: "Wet Leg", venue: venue, startsOn: ShowDay(iso: "2026-03-14")!,
+                                  endsOn: nil, isPrivate: false)
+            ctx.insert(venue)
+            ctx.insert(event)
+            ctx.insert(Entry(id: entryID, userID: user, event: event, status: .attended, rating: 9))
+            ctx.insert(SyncCursor(since: 42))
+            try ctx.save()
+        }
+        let container = try AftieSchema.container(url: url)
+        let ctx = ModelContext(container)
+        #expect(try ctx.fetch(FetchDescriptor<Entry>()).first?.rating == 9)
+        #expect(SyncMerge.cursor(in: ctx) == 42, "the cursor survives: no full re-pull")
+        ctx.insert(EntryPhoto(entryID: entryID, localIdentifier: "local-1", cloudIdentifier: "cloud-1", position: 0))
+        ctx.insert(IngestDismissal(key: String(repeating: "a", count: 64)))
+        try ctx.save()
+        #expect(try ctx.fetchCount(FetchDescriptor<EntryPhoto>()) == 1)
+        #expect(try ctx.fetchCount(FetchDescriptor<IngestDismissal>()) == 1)
+    }
+
     @Test func aMigratedOutboxRowSyncsAsAnInsert() async throws {
         let url = try tempStore()
         try writeStage1Store(at: url, versioned: false)

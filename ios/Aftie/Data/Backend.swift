@@ -1,4 +1,5 @@
 import AftieCore
+import AftieIngest
 import Foundation
 
 /// One unit of work for the server, persisted in the outbox (`PendingMutation`) until acknowledged.
@@ -20,6 +21,8 @@ enum Mutation: Codable, Sendable, Equatable {
     case track(AnalyticsRow)
     /// MetricKit crash/hang/launch data. Carries no user id (`client_diagnostics` has none).
     case diagnostic(DiagnosticRow)
+    /// A photo kept with a show: its opaque `PHCloudIdentifier` only (DECISIONS D12, DATA_MODEL §5.4).
+    case upsertEntryPhoto(EntryPhotoRow)
 
     var kind: String {
         switch self {
@@ -31,6 +34,7 @@ enum Mutation: Codable, Sendable, Equatable {
         case .updateProfile: "updateProfile"
         case .track: "track"
         case .diagnostic: "diagnostic"
+        case .upsertEntryPhoto: "upsertEntryPhoto"
         }
     }
 
@@ -39,15 +43,18 @@ enum Mutation: Codable, Sendable, Equatable {
         case let .upsertEntry(row): row.id
         case let .patchEntry(id, _): id
         case let .deleteEntry(id): id
+        case let .upsertEntryPhoto(row): row.entryID
         default: nil
         }
     }
 
-    /// See `PendingMutation.fieldsMask`.
+    /// See `PendingMutation.fieldsMask`. A photo is tied to its entry (removing the show drops it from
+    /// the outbox) but dirties no entry column, so a pull still updates the show around it.
     var fieldsMask: String {
         switch self {
         case .upsertEntry, .deleteEntry: "*"
         case let .patchEntry(_, patch): patch.fields.map(\.rawValue).sorted().joined(separator: ",")
+        case .upsertEntryPhoto: "photos"
         default: ""
         }
     }
@@ -181,6 +188,9 @@ protocol Backend: Sendable {
     /// `POST events/resolve-url`: a pasted ticket link to candidate shows.
     func resolveURL(_ url: URL) async throws -> ResolveURLResult
     func setlist(eventID: UUID) async throws -> SetlistDTO
+    /// `POST events/resolve`: at most 25 `(artist?, venue?, city?, venue_ext?, day)` tuples, one answer per
+    /// tuple in order (nil where the server ran out of time). Used by Find my shows.
+    func resolve(_ tuples: [ResolveTuple]) async throws -> [[CatalogMatch<CatalogEventDTO>]?]
 }
 
 extension Error {

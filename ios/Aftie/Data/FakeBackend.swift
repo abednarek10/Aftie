@@ -36,6 +36,14 @@ actor FakeBackend: Backend {
     private(set) var lastPullEntryCount = 0
     private(set) var resolvedURLs: [URL] = []
     private(set) var searches: [String] = []
+    /// Every `/resolve` call's tuples, and the exact JSON body the real backend would send
+    /// (Find my shows privacy tests read these).
+    private(set) var resolveCalls: [[ResolveTuple]] = []
+    private(set) var resolveBodies: [Data] = []
+    /// Seconds per `/resolve` call (the M8 acceptance runs the reveal at 300ms per batch).
+    var resolveDelay: Double = 0
+    /// Shows `/resolve` can find besides the search catalog (the seeded scan fixture's nights).
+    var resolveCatalog: [CatalogEventDTO] = []
 
     private var version: Int64 = 0
     private var events: [UUID: EventDTO] = [:]
@@ -82,6 +90,8 @@ actor FakeBackend: Backend {
     func setResults(_ r: [CatalogEventDTO]) { cannedResults = r }
     func setLinkResults(_ r: [CatalogEventDTO]) { cannedLink = r }
     func setSearchDelay(_ seconds: Double) { searchDelay = seconds }
+    func setResolveCatalog(_ r: [CatalogEventDTO]) { resolveCatalog = r }
+    func setResolveDelay(_ seconds: Double) { resolveDelay = seconds }
     func seed(event: EventDTO) { putEvent(event) }
     /// The next `apply` is applied but its response is lost (the client must re-send, harmlessly).
     func loseNextResponse() { dropNextResponse = true }
@@ -301,6 +311,38 @@ actor FakeBackend: Backend {
         guard !cannedLink.isEmpty else { return ResolveURLResult(status: "unresolved", reason: "no_match") }
         return ResolveURLResult(status: cannedLink.count == 1 ? "resolved" : "candidates",
                                 matches: cannedLink.map { ResolveURLResult.Match(event: $0) })
+    }
+
+    /// The server's `/resolve` tuple path in miniature: same day (±1 at 0.6), names compared after
+    /// normalising, and the same plausibility rule as `merge.ts isPlausible`.
+    func resolve(_ tuples: [ResolveTuple]) async throws -> [[CatalogMatch<CatalogEventDTO>]?] {
+        guard isOnline else { throw BackendError.offline }
+        guard tuples.count <= 25 else { throw BackendError.rejected("too_many_items") }
+        resolveCalls.append(tuples)
+        resolveBodies.append(try JSONEncoder().encode(ResolveRequest(tuples: tuples)))
+        if resolveDelay > 0 { try? await Task.sleep(for: .seconds(resolveDelay)) }
+        let pool = resolveCatalog + cannedResults
+        return tuples.map { t in
+            let found = pool.compactMap { e -> CatalogMatch<CatalogEventDTO>? in
+                let apart = abs(e.startsOn.dayNumber - t.day.dayNumber)
+                let inRun = t.day >= e.startsOn && t.day <= e.lastDay
+                let dateSim = inRun ? 1.0 : (apart == 1 ? 0.6 : 0)
+                guard dateSim > 0 else { return nil }
+                let names = ((e.lineup ?? []).map(\.name) + [e.artist?.name, e.name].compactMap { $0 }).map { NameNormalizer.normalize($0) }
+                let artistSim = t.artist.map { a in names.map { Similarity.jaroWinkler(NameNormalizer.normalize(a), $0) }.max() ?? 0 }
+                let venueSim = t.venue.map { Similarity.jaroWinkler(NameNormalizer.normalize($0), NameNormalizer.normalize(e.venue?.name)) }
+                let plausible: Bool
+                if let a = artistSim {
+                    plausible = a >= 0.85 && (venueSim == nil || venueSim! >= 0.5 || dateSim == 1)
+                } else {
+                    plausible = (venueSim ?? 0) >= 0.85
+                }
+                guard plausible else { return nil }
+                return CatalogMatch(event: e, eventKey: e.eventID.uuidString, artistSim: artistSim, venueSim: venueSim, dateSim: dateSim)
+            }
+            for m in found where events[m.event.eventID] == nil { putEvent(Self.event(from: m.event)) }
+            return Array(found.prefix(3))
+        }
     }
 
     func setlist(eventID: UUID) async throws -> SetlistDTO {

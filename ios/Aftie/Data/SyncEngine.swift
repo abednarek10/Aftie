@@ -203,7 +203,7 @@ final class SyncEngine {
                             context.insert(again)
                         }
                         if let track = try? PendingMutation(mutation: .track(AnalyticsRow(
-                            userID: entry.userID, name: "entry_edited", properties: ["fields": "resurrected"], occurredAt: .now))) {
+                            userID: entry.userID, name: "entry_resurrected", properties: [:], occurredAt: .now))) {
                             context.insert(track)
                         }
                     }

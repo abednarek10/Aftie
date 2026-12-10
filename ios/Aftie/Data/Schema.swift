@@ -8,8 +8,9 @@ import SwiftData
 // migrate. V2 is the current model set in Models.swift. Every new stored attribute in V2 is optional
 // or has a default, so V1 -> V2 is a lightweight migration: rows, the outbox and cached setlists survive.
 //
-// To change a model: copy V2's classes into `AftieSchemaV2` here as frozen copies, make the change in
-// Models.swift, add `AftieSchemaV3` and a stage, and extend `MigrationTests`.
+// To change an existing model: copy the current classes into the latest schema enum here as frozen
+// copies, make the change in Models.swift, add the next schema version and a stage, and extend
+// `MigrationTests`. Adding a new model only needs a new version listing it (V3 did that).
 
 enum AftieSchemaV1: VersionedSchema {
     static let versionIdentifier = Schema.Version(1, 0, 0)
@@ -169,7 +170,8 @@ enum AftieSchemaV1: VersionedSchema {
 }
 
 /// Sync v2 (row versions, the cursor, per-field dirty masks), the catalog-seen stamp for local
-/// search, and the denormalised `Entry.eventID`. The classes are the live ones in Models.swift.
+/// search, and the denormalised `Entry.eventID`. The classes are the live ones in Models.swift, and
+/// none of them changed in V3, so V2 can keep naming them.
 enum AftieSchemaV2: VersionedSchema {
     static let versionIdentifier = Schema.Version(2, 0, 0)
 
@@ -179,18 +181,29 @@ enum AftieSchemaV2: VersionedSchema {
     }
 }
 
+/// Find my shows: photos kept with a show (`EntryPhoto`) and the "Not a show" ledger
+/// (`IngestDismissal`). Two new entities, no change to the V2 ones: a lightweight migration.
+enum AftieSchemaV3: VersionedSchema {
+    static let versionIdentifier = Schema.Version(3, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        AftieSchemaV2.models + [EntryPhoto.self, IngestDismissal.self]
+    }
+}
+
 enum AftieMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [AftieSchemaV1.self, AftieSchemaV2.self] }
+    static var schemas: [any VersionedSchema.Type] { [AftieSchemaV1.self, AftieSchemaV2.self, AftieSchemaV3.self] }
 
     static var stages: [MigrationStage] {
-        [.lightweight(fromVersion: AftieSchemaV1.self, toVersion: AftieSchemaV2.self)]
+        [.lightweight(fromVersion: AftieSchemaV1.self, toVersion: AftieSchemaV2.self),
+         .lightweight(fromVersion: AftieSchemaV2.self, toVersion: AftieSchemaV3.self)]
     }
 }
 
 enum AftieSchema {
-    static var models: [any PersistentModel.Type] { AftieSchemaV2.models }
+    static var models: [any PersistentModel.Type] { AftieSchemaV3.models }
 
-    static var schema: Schema { Schema(versionedSchema: AftieSchemaV2.self) }
+    static var schema: Schema { Schema(versionedSchema: AftieSchemaV3.self) }
 
     /// The app's store. `url` nil means SwiftData's default location (where Stage 1 stores live).
     static func container(inMemory: Bool = false, url: URL? = nil) throws -> ModelContainer {

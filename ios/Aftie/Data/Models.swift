@@ -282,3 +282,39 @@ final class CachedSetlist {
     }
 }
 
+
+/// A photo kept with a show (V3). `localIdentifier` is the device's `PHAsset` id and never leaves the
+/// phone; `cloudIdentifier` is Apple's opaque `PHCloudIdentifier` string, the only photo value that
+/// syncs (DECISIONS D12), so the photos re-attach on a new iPhone on the same iCloud library.
+/// Linked by `entryID` rather than a relationship, so `Entry` (and its schema hash) is unchanged.
+@Model
+final class EntryPhoto {
+    @Attribute(.unique) var id: UUID
+    var entryID: UUID
+    var localIdentifier: String
+    var cloudIdentifier: String?
+    var position: Int
+    var createdAt: Date
+
+    init(id: UUID = UUID(), entryID: UUID, localIdentifier: String, cloudIdentifier: String?, position: Int, createdAt: Date = .now) {
+        self.id = id
+        self.entryID = entryID
+        self.localIdentifier = localIdentifier
+        self.cloudIdentifier = cloudIdentifier
+        self.position = position
+        self.createdAt = createdAt
+    }
+}
+
+/// "Not a show" (V3, local only, never synced): a SHA-256 of the night's key, so a dismissed
+/// suggestion never comes back and the ledger itself says nothing readable (DATA_MODEL §9).
+@Model
+final class IngestDismissal {
+    @Attribute(.unique) var key: String
+    var createdAt: Date
+
+    init(key: String, createdAt: Date = .now) {
+        self.key = key
+        self.createdAt = createdAt
+    }
+}
