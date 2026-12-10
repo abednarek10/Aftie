@@ -19,6 +19,7 @@ import {
   tmInstant,
   toTMIngestItem,
   withKey,
+  isTicketProduct,
 } from "./ticketmaster.ts";
 
 const search = searchFixture as unknown as TMSearchResponse;
@@ -151,4 +152,24 @@ test("searchWindow: upcoming only; a past year skips Ticketmaster", () => {
   assert.equal(searchWindow("2026-12-09", 2017), null);
   assert.deepEqual(searchWindow("2026-12-09", 2026), { fromDay: "2026-12-09", toDay: "2026-12-31" });
   assert.deepEqual(searchWindow("2026-12-09", 2027), { fromDay: "2027-01-01", toDay: "2027-12-31" });
+});
+
+test("ticket products (bundles, parking, upgrades) never become shows", () => {
+  const ev = (name: string, extra: Record<string, unknown> = {}) =>
+    ({ id: "vvG1zZ9pYkZ1kA", name, dates: { start: { localDate: "2026-12-30" } }, ...extra }) as never;
+  for (const name of [
+    "Phish 4-Day Ticket (12/30-1/2) VALID ALL 4 DAYS, CANNOT SPLIT BY DAY",
+    "Parking: Phish",
+    "Phish - Premium Parking",
+    "VIP Upgrade - Phish",
+    "Hotel Package: Coachella Weekend 1",
+    "3 Night Pass - Dead & Company",
+  ]) {
+    assert.equal(isTicketProduct(ev(name)), true, name);
+    assert.equal(toTMIngestItem(ev(name)), null, name);
+  }
+  for (const name of ["Phish", "Fred again..", "Parquet Courts", "Primavera Sound 2026", "Passion Pit", "Day6", "Upgrade Your Life Tour"]) {
+    assert.equal(isTicketProduct(ev(name)), false, name);
+  }
+  assert.equal(isTicketProduct(ev("Phish", { classifications: [{ subType: { name: "Parking" } }] })), true);
 });

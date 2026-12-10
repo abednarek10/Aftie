@@ -166,9 +166,31 @@ export function isFestival(e: TMEvent): boolean {
   return cls.some((c) => [c.type?.name, c.subType?.name, c.genre?.name, c.subGenre?.name].some((n) => /festival/i.test(n ?? "")));
 }
 
+// Ticketmaster lists products alongside shows: multi-night bundles, parking, upgrades, hotel
+// and shuttle packages. They are never a show a fan attends, so they must not become catalog facts.
+const PRODUCT_WORDS = new RegExp(
+  [
+    String.raw`\b\d+\s*-?\s*(day|night|show)\s+(ticket|pass|package|bundle)\b`,
+    String.raw`\bcannot\s+split\b`,
+    String.raw`\bvalid\s+(all|for\s+all)\b`,
+    String.raw`\b(ticket|hotel|travel|vip|camping|shuttle|bus|locker|parking)\s+(package|packages|pass|passes|upgrade|add-?on)\b`,
+    String.raw`^\s*(parking|premium\s+parking|vip\s+upgrade|upgrade|add-?on|shuttle|locker)\s*[:\-–]`,
+    String.raw`\b(parking|upsell)\s*$`,
+  ].join("|"),
+  "i",
+);
+
+/** True for bundles, parking, upgrades and other non-show listings. */
+export function isTicketProduct(e: TMEvent): boolean {
+  if (PRODUCT_WORDS.test(e.name ?? "")) return true;
+  return (e.classifications ?? []).some((c) =>
+    [c.subType?.name, c.type?.name].some((n) => /^(parking|upsell|add-?on|merchandise|hotel|transportation)$/i.test(n ?? ""))
+  );
+}
+
 /** Discovery event -> ingest item. Null when it can't become a catalog fact (test events, no date, bad id). */
 export function toTMIngestItem(e: TMEvent): TMIngestItem | null {
-  if (!e?.id || !TM_ID.test(e.id) || e.test) return null;
+  if (!e?.id || !TM_ID.test(e.id) || e.test || isTicketProduct(e)) return null;
   const start = e.dates?.start;
   const localDate = start?.localDate;
   if (!localDate || !ISO_DAY.test(localDate) || start?.dateTBD || start?.dateTBA) return null;
