@@ -17,31 +17,9 @@ actor BackgroundStore {
         await Task.detached(priority: .utility) { BackgroundStore(modelContainer: container) }.value
     }
 
+    /// One page, one lookup, one save (a page is at most `SyncEngine.pullPageSize` rows).
     func apply(_ page: ChangeSet, cursor: Int64?, sweepKeeping: Set<UUID>?) throws -> MergeReport {
-        // Chunked: entries in slices of 200 per save, catalog rows with the first slice.
-        let chunk = 200
-        guard page.entries.count > chunk else {
-            return try SyncMerge.apply(page, in: modelContext, cursor: cursor, sweepKeeping: sweepKeeping)
-        }
-        var report = MergeReport()
-        var start = 0
-        while start < page.entries.count {
-            let end = min(start + chunk, page.entries.count)
-            let first = start == 0
-            let last = end == page.entries.count
-            var slice = ChangeSet(entries: Array(page.entries[start..<end]))
-            if first {
-                slice.venues = page.venues
-                slice.artists = page.artists
-                slice.events = page.events
-            }
-            if last { slice.tombstones = page.tombstones }
-            let part = try SyncMerge.apply(slice, in: modelContext, cursor: last ? cursor : nil,
-                                           sweepKeeping: last ? sweepKeeping : nil)
-            report = report + part
-            start = end
-        }
-        return report
+        try SyncMerge.apply(page, in: modelContext, cursor: cursor, sweepKeeping: sweepKeeping)
     }
 
     /// Value-type snapshot of everything the on-device search index needs: the user's own shows and

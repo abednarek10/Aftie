@@ -60,7 +60,7 @@ enum SyncMerge {
                 report.keptLocal += 1
                 continue
             }
-            guard let event = lookup.events[row.eventID] ?? context.liveEvent(id: row.eventID) else { continue }
+            guard let event = lookup.event(row.eventID, in: context) else { continue }
 
             // Same show added on two devices: the server kept one row. Fold our duplicate into it,
             // unless ours is still waiting to be pushed (then the server folds it and we see it next pull).
@@ -111,7 +111,7 @@ enum SyncMerge {
                 report.deleted += 1
             case "event":
                 // A private (manual) event deleted elsewhere. Its entries have their own tombstones.
-                guard let ev = context.liveEvent(id: t.rowID), lookup.entriesByEvent[ev.id] == nil else { continue }
+                guard let ev = lookup.event(t.rowID, in: context), lookup.entriesByEvent[ev.id] == nil else { continue }
                 context.delete(ev)
             default:
                 continue // catalog rows the user doesn't own, follows and photos: not mirrored yet

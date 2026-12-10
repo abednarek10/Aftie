@@ -36,7 +36,7 @@ extension ModelContext {
 
     @discardableResult
     func upsert(_ row: ChangeSet.VenueChange, lookup: MergeLookup? = nil) -> Venue {
-        let v = lookup?.venues[row.id] ?? venue(id: row.id) ?? {
+        let v = (lookup.map { $0.venue(row.id, in: self) } ?? venue(id: row.id)) ?? {
             let v = Venue(id: row.id, name: row.name, isPrivate: row.createdBy != nil)
             insert(v)
             return v
@@ -57,7 +57,7 @@ extension ModelContext {
 
     @discardableResult
     func upsert(_ row: ChangeSet.ArtistChange, lookup: MergeLookup? = nil) -> Artist {
-        let a = lookup?.artists[row.id] ?? artist(id: row.id) ?? {
+        let a = (lookup.map { $0.artist(row.id, in: self) } ?? artist(id: row.id)) ?? {
             let a = Artist(id: row.id, name: row.name, isPrivate: row.createdBy != nil)
             insert(a)
             return a
@@ -72,8 +72,8 @@ extension ModelContext {
 
     @discardableResult
     func upsert(_ row: ChangeSet.EventChange, lookup: MergeLookup? = nil) -> LiveEvent {
-        let venue = row.venueID.flatMap { id in lookup?.venues[id] ?? self.venue(id: id) }
-        let e = lookup?.events[row.id] ?? liveEvent(id: row.id) ?? {
+        let venue = row.venueID.flatMap { id in lookup.map { $0.venue(id, in: self) } ?? self.venue(id: id) }
+        let e = (lookup.map { $0.event(row.id, in: self) } ?? liveEvent(id: row.id)) ?? {
             let e = LiveEvent(id: row.id, type: row.type, name: row.name, venue: venue, startsOn: row.startsOn, endsOn: row.endsOn,
                               isPrivate: row.createdBy != nil)
             insert(e)
@@ -94,7 +94,7 @@ extension ModelContext {
         e.rowVersion = max(e.rowVersion, row.rowVersion)
         if let slots = row.lineup {
             setLineup(e, slots.compactMap { slot in
-                (lookup?.artists[slot.artistID] ?? artist(id: slot.artistID)).map { ($0, slot.billingOrder) }
+                (lookup.map { $0.artist(slot.artistID, in: self) } ?? artist(id: slot.artistID)).map { ($0, slot.billingOrder) }
             })
         }
         return e
@@ -170,17 +170,30 @@ extension ModelContext {
 
 /// Prefetched rows for one merge, so a page of a thousand shows costs a handful of fetches instead
 /// of several per row.
+///
+/// It also remembers which ids it already *knows are missing*. Without that, every new venue, artist
+/// and show in a page fell through to its own fetch, and a fetch on a context holding hundreds of
+/// unsaved inserts gets slower with each insert: merging 1,000 shows took ~9s on the CI simulator.
+/// Now a page costs one fetch per table and one save (Wave B perf item; `LargeMergePerformanceTests`).
 final class MergeLookup {
     var venues: [UUID: Venue] = [:]
     var artists: [UUID: Artist] = [:]
     var events: [UUID: LiveEvent] = [:]
     var entries: [UUID: Entry] = [:]
     var entriesByEvent: [UUID: Entry] = [:]
+    /// Ids whose presence has been settled (prefetched, looked up once, or inserted by this merge).
+    private var knownVenues = Set<UUID>()
+    private var knownArtists = Set<UUID>()
+    private var knownEvents = Set<UUID>()
 
     init(_ context: ModelContext, page: ChangeSet) {
-        let venueIDs = Array(Set(page.venues.map(\.id)))
-        let artistIDs = Array(Set(page.artists.map(\.id)))
+        // Lineup artists and venues a page references without carrying are prefetched too.
+        let venueIDs = Array(Set(page.venues.map(\.id) + page.events.compactMap(\.venueID)))
+        let artistIDs = Array(Set(page.artists.map(\.id) + page.events.flatMap { ($0.lineup ?? []).map(\.artistID) }))
         let eventIDs = Array(Set(page.events.map(\.id) + page.entries.map(\.eventID)))
+        knownVenues = Set(venueIDs)
+        knownArtists = Set(artistIDs)
+        knownEvents = Set(eventIDs)
         if !venueIDs.isEmpty {
             for v in (try? context.fetch(FetchDescriptor<Venue>(predicate: #Predicate { venueIDs.contains($0.id) }))) ?? [] {
                 venues[v.id] = v
@@ -200,6 +213,31 @@ final class MergeLookup {
             entries[e.id] = e
             if let ev = e.eventID ?? e.event?.id { entriesByEvent[ev] = e }
         }
+    }
+
+    /// The venue with this id, fetching only an id this lookup has never heard of.
+    func venue(_ id: UUID, in context: ModelContext) -> Venue? {
+        if let v = venues[id] { return v }
+        guard knownVenues.insert(id).inserted else { return nil }
+        let v = context.venue(id: id)
+        venues[id] = v
+        return v
+    }
+
+    func artist(_ id: UUID, in context: ModelContext) -> Artist? {
+        if let a = artists[id] { return a }
+        guard knownArtists.insert(id).inserted else { return nil }
+        let a = context.artist(id: id)
+        artists[id] = a
+        return a
+    }
+
+    func event(_ id: UUID, in context: ModelContext) -> LiveEvent? {
+        if let e = events[id] { return e }
+        guard knownEvents.insert(id).inserted else { return nil }
+        let e = context.liveEvent(id: id)
+        events[id] = e
+        return e
     }
 
     func add(_ e: Entry) {

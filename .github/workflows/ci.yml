@@ -65,13 +65,18 @@ jobs:
           SIM=$(scripts/pick-simulator.sh "iPhone 16")
           xcrun simctl list devices | grep "$SIM"
           cd ios
+          mkdir -p build
           set -o pipefail
           xcodebuild test \
             -project Aftie.xcodeproj -scheme Aftie \
             -destination "id=$SIM" \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
-            | xcbeautify
+            2>&1 | tee build/xcodebuild-test.log | xcbeautify
+
+      - name: Measured budgets (perf, tap counts, launch)
+        if: always()
+        run: grep -hE "PERF |TAP-BUDGET|LaunchClock:" ios/build/xcodebuild-test.log | sort -u || true
 
       - name: Secret scan (built app binary)
         run: scripts/check-no-secrets.sh "$(find ios/build/Build/Products -name 'Aftie.app' -maxdepth 3 | head -1)"

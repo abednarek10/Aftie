@@ -283,7 +283,10 @@ struct BackgroundMergeVisibilityTests {
         let phone = try Device(user: user, backend: backend)
         let clock = ContinuousClock()
         let elapsed = await clock.measure { await phone.sync.sync() }
-        print("Merged 1,000 shows in \(elapsed)")
+        print("PERF sync+merge 1,000 shows: \(elapsed)")
+        // Was ~9s (a fetch per new row on a context full of unsaved inserts). The device target is
+        // < 500ms; the CI simulator runs suites in parallel on shared runners, so the gate is wider.
+        #expect(elapsed < LargeMergePerformanceTests.ciBudget, "1,000 shows synced and merged in \(elapsed)")
 
         #expect(phone.entries().count == 1_000, "visible on the main context")
         let fresh = ModelContext(phone.container)
@@ -344,5 +347,75 @@ struct UndoRemovalTests {
         #expect(phone.store.lastRemoval == nil)
         #expect(phone.pending().isEmpty)
         await phone.sync.shutdown()
+    }
+}
+
+/// The Wave B perf item: merging a big pull must not cost a fetch per row. Measures the merge alone
+/// (no fake server), on the background store, page by page as `SyncEngine` does.
+@MainActor
+@Suite("Large merge performance", .serialized)
+struct LargeMergePerformanceTests {
+    /// CI-simulator budget for 1,000 shows. Device target (ARCHITECTURE §7.1): < 500ms.
+    static let ciBudget: Duration = .seconds(3)
+    static let mergeBudget: Duration = .milliseconds(2_000)
+
+    static func pages(user: UUID, shows: Int, pageSize: Int = SyncEngine.pullPageSize) -> [ChangeSet] {
+        var venues: [ChangeSet.VenueChange] = []
+        var artists: [ChangeSet.ArtistChange] = []
+        var events: [ChangeSet.EventChange] = []
+        var entries: [ChangeSet.EntryChange] = []
+        let rooms = (0..<20).map { UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", 900_000 + $0))! }
+        for (i, id) in rooms.enumerated() {
+            venues.append(ChangeSet.VenueChange(id: id, name: "Room \(i)", city: "London", region: nil, country: "GB", createdBy: nil))
+        }
+        for i in 0..<shows {
+            let artist = UUID(), event = UUID()
+            artists.append(ChangeSet.ArtistChange(id: artist, name: "Act \(i)", createdBy: nil))
+            events.append(ChangeSet.EventChange(id: event, type: .show, name: "Act \(i)", venueID: rooms[i % rooms.count],
+                                                startsOn: ShowDay.today().adding(days: -i - 1), endsOn: nil, externalIDs: [:],
+                                                createdBy: nil, rowVersion: Int64(i + 1),
+                                                lineup: [ChangeSet.EventChange.Slot(artistID: artist, billingOrder: 0)]))
+            entries.append(ChangeSet.EntryChange(id: UUID(), userID: user, eventID: event, status: .attended, rating: i % 10 + 1,
+                                                 caption: nil, rowVersion: Int64(shows + i + 1)))
+        }
+        var out: [ChangeSet] = []
+        var start = 0
+        while start < shows {
+            let end = min(start + pageSize, shows)
+            var page = ChangeSet(entries: Array(entries[start..<end]))
+            page.events = Array(events[start..<end])
+            page.artists = Array(artists[start..<end])
+            page.venues = start == 0 ? venues : []
+            out.append(page)
+            start = end
+        }
+        return out
+    }
+
+    @Test func aThousandShowsMergeWithinBudget() async throws {
+        let user = UUID()
+        let container = try AftieSchema.container(inMemory: true)
+        let store = await BackgroundStore.make(container)
+        let pages = Self.pages(user: user, shows: 1_000)
+        let clock = ContinuousClock()
+        let elapsed = try await clock.measure {
+            for (i, page) in pages.enumerated() {
+                _ = try await store.apply(page, cursor: i == pages.count - 1 ? 2_000 : nil, sweepKeeping: nil)
+            }
+        }
+        print("PERF merge 1,000 shows (\(pages.count) pages, background store): \(elapsed)")
+        let ctx = ModelContext(container)
+        #expect(try ctx.fetchCount(FetchDescriptor<Entry>()) == 1_000)
+        #expect(try ctx.fetchCount(FetchDescriptor<LiveEvent>()) == 1_000)
+        #expect(try ctx.fetchCount(FetchDescriptor<Venue>()) == 20, "venues shared across pages are not duplicated")
+        #expect(elapsed < Self.mergeBudget, "merged 1,000 shows in \(elapsed)")
+
+        // A second pull of the same rows (nothing new) must be cheap too: every row is found, none inserted.
+        let again = try await clock.measure {
+            for page in pages { _ = try await store.apply(page, cursor: nil, sweepKeeping: nil) }
+        }
+        print("PERF re-merge 1,000 unchanged shows: \(again)")
+        #expect(try ctx.fetchCount(FetchDescriptor<Entry>()) == 1_000)
+        #expect(again < Self.mergeBudget)
     }
 }
