@@ -3,6 +3,7 @@ import AftieIngest
 import EventKit
 import Foundation
 import Photos
+import PhotosUI
 import UIKit
 
 /// Photos permission, in the app's words. `limited` is "Some photos".
