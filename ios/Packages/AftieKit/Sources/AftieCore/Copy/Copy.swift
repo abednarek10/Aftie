@@ -135,6 +135,78 @@ public enum Copy {
         public static let counterFrom = 240
     }
 
+    // MARK: Find my shows and the reveal (§6.2)
+
+    public enum FindMyShows {
+        public static let kicker = "Before we start"
+        public static let title = "YOU'VE BEEN TO MORE SHOWS THAN YOU REMEMBER."
+        public static let body = "Aftie can find them in your photos and calendar. We look at when and where, on your phone. Nothing is uploaded."
+        public static let primary = "Find my shows"
+        public static let secondary = "I'll add them myself"
+        public static let finePrint = "You can change this any time in Settings."
+    }
+
+    public enum Reveal {
+        public static let scanning = "Reading your photos and calendar. On your phone."
+        public static let scanningCalendar = "Reading your calendar. On your phone."
+        public static let comingUp = "Coming up"
+        public static let questions = "Was this a show?"
+        public static let yes = "Yes, keep it"
+        public static let no = "Not a show"
+        public static let limited = "You shared some photos, not all. Pick photos from a night out and we'll find the show."
+        public static let pickPhotos = "Pick photos"
+        public static let zeroTitle = "NOTHING OBVIOUS IN YOUR PHOTOS."
+        public static let zeroBody = "Your shows are still out there. Start with the one you still talk about."
+        public static let gotMore = "Got more?"
+        public static let gotMoreLine = "setlist.fm username · Share a spreadsheet · Search"
+        public static let error = "The scan stopped. Your phone may be busy. Try again."
+        public static let tryAgain = "Try again"
+        public static let offline = "Details when you're back online"
+        public static let photosOff = "Photos are off for Aftie, so we read your calendar only. Turn them on in Settings."
+        public static let calendarOff = "Calendar is off for Aftie. Turn it on in Settings to find upcoming shows."
+        public static let openSettings = "Open Settings"
+        public static let done = "Done"
+
+        /// R2 / R3: "WE FOUND 37 NIGHTS OUT." / "WE FOUND 3 SHOWS IN YOUR CALENDAR."
+        public static func counter(_ n: Int, calendarOnly: Bool = false) -> String {
+            if calendarOnly { return n == 1 ? "WE FOUND ONE SHOW IN YOUR CALENDAR." : "WE FOUND \(n) SHOWS IN YOUR CALENDAR." }
+            return n == 1 ? "WE FOUND ONE NIGHT OUT." : "WE FOUND \(n) NIGHTS OUT."
+        }
+
+        /// R4: "The earliest: Wilco, 2014."
+        public static func earliest(_ title: String, year: Int) -> String { "The earliest: \(title), \(year)." }
+
+        /// R6: "Keep all 34"
+        public static func keepAll(_ n: Int) -> String { n == 1 ? "Keep it" : "Keep all \(n)" }
+
+        /// R9: "14 photos that night"
+        public static func evidence(photos: Int) -> String? {
+            guard photos > 0 else { return nil }
+            return photos == 1 ? "1 photo that night" : "\(photos) photos that night"
+        }
+
+        /// R13: "34 shows. Your archive is open."
+        public static func stack(_ n: Int) -> String { n == 1 ? "1 show. Your archive is open." : "\(n) shows. Your archive is open." }
+    }
+
+    /// Aftie Plus (DECISIONS D1): the first year of history is free; Plus reaches back further. One quiet
+    /// row, no countdowns, no "last chance", never in the way of keeping what was found.
+    public enum Plus {
+        public static let kicker = "Aftie Plus"
+        public static let line = "We looked back a year, on the house. Aftie Plus goes all the way back to your first show."
+        public static let action = "About Aftie Plus"
+        public static let soon = "Aftie Plus opens soon. Your first year stays free, always."
+    }
+
+    /// "Got more?" on Home while the archive is small (DESIGN §1, N6).
+    public enum GotMore {
+        public static let title = "Got more?"
+        public static let scan = "Scan photos and calendar"
+        public static let scanAgain = "Scan photos and calendar again"
+        public static let search = "Search"
+        public static let photosOff = "Photos are off for Aftie. Turn them on in Settings and we'll look again."
+    }
+
     // MARK: Settings (§6.9)
 
     public enum Settings {

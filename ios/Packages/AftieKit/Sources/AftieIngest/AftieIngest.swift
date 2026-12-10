@@ -1,10 +1,10 @@
 import AftieCore
 
-/// Ingestion pipeline (ARCHITECTURE §3). Scaffold only: every source will produce one
-/// `IngestCandidate`, resolved by one `CandidateResolver` and committed through one write path.
-/// Filled in from milestone M5. Pure logic plus on-device Apple frameworks behind protocols;
-/// raw sources (photos, calendar, OCR text) never leave the device.
+/// Ingestion pipeline (ARCHITECTURE §3). Every source produces `IngestCandidate`s, which one
+/// `CandidateResolver` dedupes, resolves (`/events/resolve`, batched) and scores (`Confidence`), and the
+/// app commits through one write path after a confirm tap. Pure logic; the Apple frameworks that read
+/// photos and calendars live in the app behind protocols. Raw sources never leave the device.
 public enum AftieIngest {
     /// Bumped when the candidate wire shape changes, so the share extension and app agree.
-    public static let schemaVersion = 1
+    public static let schemaVersion = 2
 }

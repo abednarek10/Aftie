@@ -1,0 +1,399 @@
+# Hand-curated seed: major music venues in North America, the UK, Ireland and Europe.
+# name	lat	lng	city	country	kind   (kind: club | venue | arena | stadium | amphitheatre | festival)
+# Coordinates are the building or site centre, entered by hand. scripts/build-gazetteer.py merges these with
+# MusicBrainz places (CC0) when it can reach MusicBrainz; a MusicBrainz place within 250m of a seed row wins.
+Madison Square Garden	40.7505	-73.9934	New York	US	arena
+Radio City Music Hall	40.7600	-73.9800	New York	US	venue
+Barclays Center	40.6826	-73.9754	Brooklyn	US	arena
+Brooklyn Steel	40.7193	-73.9389	Brooklyn	US	venue
+Terminal 5	40.7695	-73.9927	New York	US	venue
+Bowery Ballroom	40.7204	-73.9936	New York	US	club
+Webster Hall	40.7317	-73.9892	New York	US	venue
+Irving Plaza	40.7349	-73.9883	New York	US	venue
+Beacon Theatre	40.7805	-73.9812	New York	US	venue
+Brooklyn Bowl	40.7219	-73.9573	Brooklyn	US	club
+Music Hall of Williamsburg	40.7192	-73.9619	Brooklyn	US	club
+Forest Hills Stadium	40.7197	-73.8486	Queens	US	stadium
+Mercury Lounge	40.7222	-73.9866	New York	US	club
+Hammerstein Ballroom	40.7520	-73.9955	New York	US	venue
+Kings Theatre	40.6460	-73.9575	Brooklyn	US	venue
+MetLife Stadium	40.8135	-74.0745	East Rutherford	US	stadium
+Yankee Stadium	40.8296	-73.9262	Bronx	US	stadium
+Citi Field	40.7571	-73.8458	Queens	US	stadium
+UBS Arena	40.7117	-73.7256	Elmont	US	arena
+Prudential Center	40.7334	-74.1711	Newark	US	arena
+Apollo Theater	40.8100	-73.9500	New York	US	venue
+Carnegie Hall	40.7651	-73.9799	New York	US	venue
+Brooklyn Paramount	40.6906	-73.9836	Brooklyn	US	venue
+Knockdown Center	40.7154	-73.9184	Queens	US	venue
+Elsewhere	40.7095	-73.9232	Brooklyn	US	club
+Le Poisson Rouge	40.7286	-74.0006	New York	US	club
+Baby's All Right	40.7105	-73.9636	Brooklyn	US	club
+Randall's Island Park	40.7932	-73.9214	New York	US	festival
+Flushing Meadows Corona Park	40.7400	-73.8408	Queens	US	festival
+TD Garden	42.3662	-71.0621	Boston	US	arena
+Fenway Park	42.3467	-71.0972	Boston	US	stadium
+House of Blues Boston	42.3474	-71.0951	Boston	US	venue
+Paradise Rock Club	42.3518	-71.1186	Boston	US	club
+Roadrunner	42.3576	-71.1373	Boston	US	venue
+Gillette Stadium	42.0909	-71.2643	Foxborough	US	stadium
+The Sinclair	42.3739	-71.1209	Cambridge	US	club
+Brighton Music Hall	42.3527	-71.1322	Boston	US	club
+Leader Bank Pavilion	42.3466	-71.0347	Boston	US	amphitheatre
+Orpheum Theatre Boston	42.3557	-71.0620	Boston	US	venue
+Wells Fargo Center	39.9012	-75.1720	Philadelphia	US	arena
+Lincoln Financial Field	39.9008	-75.1675	Philadelphia	US	stadium
+Union Transfer	39.9612	-75.1550	Philadelphia	US	venue
+The Fillmore Philadelphia	39.9654	-75.1340	Philadelphia	US	venue
+Johnny Brenda's	39.9690	-75.1344	Philadelphia	US	club
+The Met Philadelphia	39.9701	-75.1597	Philadelphia	US	venue
+Mann Center	39.9839	-75.2135	Philadelphia	US	amphitheatre
+9:30 Club	38.9178	-77.0236	Washington	US	club
+The Anthem	38.8800	-77.0230	Washington	US	venue
+Capital One Arena	38.8981	-77.0209	Washington	US	arena
+Merriweather Post Pavilion	39.2090	-76.8622	Columbia	US	amphitheatre
+Black Cat	38.9147	-77.0315	Washington	US	club
+Echostage	38.9196	-76.9723	Washington	US	venue
+Wolf Trap	38.9375	-77.2650	Vienna	US	amphitheatre
+Kennedy Center	38.8957	-77.0557	Washington	US	venue
+United Center	41.8807	-87.6742	Chicago	US	arena
+Wrigley Field	41.9484	-87.6553	Chicago	US	stadium
+Soldier Field	41.8623	-87.6167	Chicago	US	stadium
+Metro	41.9497	-87.6588	Chicago	US	club
+Riviera Theatre	41.9686	-87.6595	Chicago	US	venue
+Aragon Ballroom	41.9693	-87.6579	Chicago	US	venue
+Thalia Hall	41.8577	-87.6575	Chicago	US	venue
+Empty Bottle	41.9003	-87.6866	Chicago	US	club
+Lincoln Hall	41.9259	-87.6496	Chicago	US	club
+Schubas Tavern	41.9397	-87.6636	Chicago	US	club
+The Chicago Theatre	41.8855	-87.6272	Chicago	US	venue
+Auditorium Theatre	41.8762	-87.6253	Chicago	US	venue
+The Salt Shed	41.9041	-87.6597	Chicago	US	venue
+Huntington Bank Pavilion at Northerly Island	41.8636	-87.6081	Chicago	US	amphitheatre
+Grant Park	41.8757	-87.6189	Chicago	US	festival
+Union Park	41.8846	-87.6668	Chicago	US	festival
+House of Blues Chicago	41.8883	-87.6289	Chicago	US	venue
+Vic Theatre	41.9397	-87.6537	Chicago	US	venue
+Fox Theatre Detroit	42.3381	-83.0526	Detroit	US	venue
+Little Caesars Arena	42.3411	-83.0553	Detroit	US	arena
+The Fillmore Detroit	42.3365	-83.0502	Detroit	US	venue
+Pine Knob Music Theatre	42.7461	-83.3769	Clarkston	US	amphitheatre
+First Avenue	44.9784	-93.2761	Minneapolis	US	club
+Target Center	44.9795	-93.2761	Minneapolis	US	arena
+Xcel Energy Center	44.9448	-93.1010	Saint Paul	US	arena
+Henry Maier Festival Park	43.0334	-87.8968	Milwaukee	US	festival
+Fiserv Forum	43.0451	-87.9172	Milwaukee	US	arena
+The Pageant	38.6556	-90.3029	St. Louis	US	venue
+Enterprise Center	38.6268	-90.2026	St. Louis	US	arena
+Rocket Mortgage FieldHouse	41.4965	-81.6882	Cleveland	US	arena
+Newport Music Hall	39.9970	-83.0074	Columbus	US	club
+Bogart's	39.1293	-84.5098	Cincinnati	US	club
+Ryman Auditorium	36.1612	-86.7785	Nashville	US	venue
+Bridgestone Arena	36.1592	-86.7785	Nashville	US	arena
+Grand Ole Opry House	36.2068	-86.6922	Nashville	US	venue
+Exit/In	36.1513	-86.8058	Nashville	US	club
+The Basement East	36.1795	-86.7553	Nashville	US	club
+Ascend Amphitheater	36.1594	-86.7739	Nashville	US	amphitheatre
+Great Stage Park	35.4778	-86.0547	Manchester	US	festival
+Tabernacle	33.7588	-84.3915	Atlanta	US	venue
+Fox Theatre Atlanta	33.7726	-84.3857	Atlanta	US	venue
+State Farm Arena	33.7573	-84.3963	Atlanta	US	arena
+Mercedes-Benz Stadium	33.7554	-84.4008	Atlanta	US	stadium
+Terminal West	33.7811	-84.4113	Atlanta	US	club
+Variety Playhouse	33.7647	-84.3484	Atlanta	US	venue
+40 Watt Club	33.9576	-83.3745	Athens	US	club
+Cat's Cradle	35.9103	-79.0718	Carrboro	US	club
+Spectrum Center	35.2251	-80.8392	Charlotte	US	arena
+Saenger Theatre	29.9561	-90.0699	New Orleans	US	venue
+Tipitina's	29.9179	-90.1053	New Orleans	US	club
+Fair Grounds Race Course	29.9834	-90.0829	New Orleans	US	festival
+Smoothie King Center	29.9490	-90.0821	New Orleans	US	arena
+Stubb's	30.2684	-97.7362	Austin	US	venue
+Moody Center	30.2818	-97.7323	Austin	US	arena
+ACL Live at the Moody Theater	30.2653	-97.7473	Austin	US	venue
+Mohawk	30.2697	-97.7360	Austin	US	club
+Zilker Park	30.2669	-97.7729	Austin	US	festival
+Toyota Center	29.7508	-95.3621	Houston	US	arena
+White Oak Music Hall	29.7963	-95.3725	Houston	US	venue
+NRG Stadium	29.6847	-95.4107	Houston	US	stadium
+American Airlines Center	32.7905	-96.8103	Dallas	US	arena
+The Bomb Factory	32.7833	-96.7809	Dallas	US	venue
+AT&T Stadium	32.7473	-97.0945	Arlington	US	stadium
+Globe Life Field	32.7473	-97.0844	Arlington	US	stadium
+Kaseya Center	25.7814	-80.1870	Miami	US	arena
+Hard Rock Stadium	25.9580	-80.2389	Miami Gardens	US	stadium
+The Fillmore Miami Beach	25.7918	-80.1323	Miami Beach	US	venue
+Amalie Arena	27.9427	-82.4518	Tampa	US	arena
+Kia Center	28.5392	-81.3839	Orlando	US	arena
+Red Rocks Amphitheatre	39.6654	-105.2057	Morrison	US	amphitheatre
+Ball Arena	39.7487	-105.0077	Denver	US	arena
+Fillmore Auditorium	39.7402	-104.9726	Denver	US	venue
+Ogden Theatre	39.7404	-104.9757	Denver	US	venue
+Mission Ballroom	39.7707	-104.9801	Denver	US	venue
+Bluebird Theater	39.7404	-104.9475	Denver	US	club
+Gothic Theatre	39.6578	-104.9875	Englewood	US	venue
+Empower Field at Mile High	39.7439	-105.0201	Denver	US	stadium
+Delta Center	40.7683	-111.9011	Salt Lake City	US	arena
+Footprint Center	33.4457	-112.0712	Phoenix	US	arena
+Crescent Ballroom	33.4513	-112.0805	Phoenix	US	club
+T-Mobile Arena	36.1029	-115.1784	Las Vegas	US	arena
+Sphere	36.1208	-115.1622	Las Vegas	US	arena
+Allegiant Stadium	36.0909	-115.1833	Las Vegas	US	stadium
+MGM Grand Garden Arena	36.1025	-115.1696	Las Vegas	US	arena
+Hollywood Bowl	34.1122	-118.3391	Los Angeles	US	amphitheatre
+Greek Theatre	34.1196	-118.2965	Los Angeles	US	amphitheatre
+Kia Forum	33.9583	-118.3419	Inglewood	US	arena
+SoFi Stadium	33.9535	-118.3392	Inglewood	US	stadium
+Crypto.com Arena	34.0430	-118.2673	Los Angeles	US	arena
+Dodger Stadium	34.0739	-118.2400	Los Angeles	US	stadium
+The Wiltern	34.0617	-118.3089	Los Angeles	US	venue
+Hollywood Palladium	34.0982	-118.3242	Los Angeles	US	venue
+The Fonda Theatre	34.1017	-118.3254	Los Angeles	US	venue
+Troubadour	34.0816	-118.3893	West Hollywood	US	club
+The Roxy Theatre	34.0907	-118.3878	West Hollywood	US	club
+Whisky a Go Go	34.0907	-118.3856	West Hollywood	US	club
+The Echo	34.0777	-118.2605	Los Angeles	US	club
+The Novo	34.0447	-118.2659	Los Angeles	US	venue
+Shrine Auditorium	34.0234	-118.2811	Los Angeles	US	venue
+Walt Disney Concert Hall	34.0553	-118.2498	Los Angeles	US	venue
+Rose Bowl	34.1613	-118.1676	Pasadena	US	stadium
+Honda Center	33.8078	-117.8765	Anaheim	US	arena
+The Observatory	33.6995	-117.9184	Santa Ana	US	venue
+Empire Polo Club	33.6823	-116.2381	Indio	US	festival
+Santa Barbara Bowl	34.4339	-119.6957	Santa Barbara	US	amphitheatre
+House of Blues San Diego	32.7155	-117.1606	San Diego	US	venue
+Belly Up	32.9908	-117.2706	Solana Beach	US	club
+Pechanga Arena	32.7552	-117.2121	San Diego	US	arena
+The Observatory North Park	32.7486	-117.1291	San Diego	US	venue
+The Fillmore	37.7840	-122.4330	San Francisco	US	venue
+The Warfield	37.7828	-122.4101	San Francisco	US	venue
+Bill Graham Civic Auditorium	37.7785	-122.4175	San Francisco	US	venue
+The Independent	37.7755	-122.4376	San Francisco	US	club
+Great American Music Hall	37.7848	-122.4189	San Francisco	US	club
+Chase Center	37.7680	-122.3877	San Francisco	US	arena
+Golden Gate Park Polo Field	37.7686	-122.4931	San Francisco	US	festival
+Greek Theatre Berkeley	37.8737	-122.2546	Berkeley	US	amphitheatre
+Fox Theater Oakland	37.8081	-122.2700	Oakland	US	venue
+Shoreline Amphitheatre	37.4268	-122.0808	Mountain View	US	amphitheatre
+Levi's Stadium	37.4030	-121.9700	Santa Clara	US	stadium
+Golden 1 Center	38.5805	-121.4997	Sacramento	US	arena
+The Gorge Amphitheatre	47.1007	-119.9958	George	US	amphitheatre
+Climate Pledge Arena	47.6221	-122.3540	Seattle	US	arena
+The Showbox	47.6085	-122.3394	Seattle	US	venue
+Neumos	47.6143	-122.3196	Seattle	US	club
+The Crocodile	47.6136	-122.3449	Seattle	US	club
+Paramount Theatre Seattle	47.6133	-122.3317	Seattle	US	venue
+The Moore Theatre	47.6115	-122.3416	Seattle	US	venue
+Crystal Ballroom	45.5230	-122.6829	Portland	US	venue
+Moda Center	45.5316	-122.6668	Portland	US	arena
+Roseland Theater	45.5254	-122.6758	Portland	US	venue
+Doug Fir Lounge	45.5225	-122.6564	Portland	US	club
+The Capitol Theatre	41.0016	-73.6649	Port Chester	US	venue
+Saratoga Performing Arts Center	43.0629	-73.7979	Saratoga Springs	US	amphitheatre
+Jones Beach Theater	40.5975	-73.5085	Wantagh	US	amphitheatre
+PNC Bank Arts Center	40.3926	-74.1785	Holmdel	US	amphitheatre
+The Stone Pony	40.2208	-73.9991	Asbury Park	US	club
+Massey Hall	43.6542	-79.3787	Toronto	CA	venue
+Scotiabank Arena	43.6435	-79.3791	Toronto	CA	arena
+Danforth Music Hall	43.6763	-79.3573	Toronto	CA	venue
+Lee's Palace	43.6649	-79.4106	Toronto	CA	club
+Horseshoe Tavern	43.6491	-79.3958	Toronto	CA	club
+Budweiser Stage	43.6293	-79.4153	Toronto	CA	amphitheatre
+Rogers Centre	43.6414	-79.3894	Toronto	CA	stadium
+Phoenix Concert Theatre	43.6649	-79.3687	Toronto	CA	venue
+Bell Centre	45.4961	-73.5693	Montreal	CA	arena
+MTELUS	45.5100	-73.5636	Montreal	CA	venue
+Parc Jean-Drapeau	45.5089	-73.5285	Montreal	CA	festival
+Rogers Arena	49.2778	-123.1089	Vancouver	CA	arena
+Commodore Ballroom	49.2812	-123.1230	Vancouver	CA	venue
+Orpheum	49.2799	-123.1206	Vancouver	CA	venue
+Scotiabank Saddledome	51.0374	-114.0519	Calgary	CA	arena
+Rogers Place	53.5469	-113.4979	Edmonton	CA	arena
+Palacio de los Deportes	19.4065	-99.0958	Mexico City	MX	arena
+Estadio GNP Seguros	19.4041	-99.0867	Mexico City	MX	stadium
+Auditorio Nacional	19.4253	-99.1952	Mexico City	MX	venue
+The O2	51.5030	0.0032	London	GB	arena
+Wembley Stadium	51.5560	-0.2795	London	GB	stadium
+OVO Arena Wembley	51.5582	-0.2817	London	GB	arena
+Royal Albert Hall	51.5009	-0.1774	London	GB	venue
+O2 Academy Brixton	51.4652	-0.1149	London	GB	venue
+Eventim Apollo	51.4910	-0.2245	London	GB	venue
+Roundhouse	51.5432	-0.1519	London	GB	venue
+Alexandra Palace	51.5942	-0.1310	London	GB	venue
+O2 Shepherd's Bush Empire	51.5034	-0.2246	London	GB	venue
+KOKO	51.5347	-0.1383	London	GB	venue
+Electric Ballroom	51.5389	-0.1429	London	GB	club
+O2 Forum Kentish Town	51.5520	-0.1418	London	GB	venue
+Islington Assembly Hall	51.5321	-0.1062	London	GB	venue
+Union Chapel	51.5435	-0.1022	London	GB	venue
+Electric Brixton	51.4624	-0.1142	London	GB	club
+The Lexington	51.5318	-0.1120	London	GB	club
+Scala	51.5309	-0.1213	London	GB	club
+EartH	51.5492	-0.0754	London	GB	venue
+Village Underground	51.5243	-0.0777	London	GB	club
+Oval Space	51.5341	-0.0603	London	GB	venue
+Barbican Centre	51.5202	-0.0938	London	GB	venue
+Hyde Park	51.5073	-0.1657	London	GB	festival
+Victoria Park	51.5362	-0.0400	London	GB	festival
+Finsbury Park	51.5700	-0.1036	London	GB	festival
+Troxy	51.5129	-0.0451	London	GB	venue
+Royal Festival Hall	51.5056	-0.1166	London	GB	venue
+100 Club	51.5160	-0.1355	London	GB	club
+Ronnie Scott's	51.5133	-0.1316	London	GB	club
+Ministry of Sound	51.4979	-0.0996	London	GB	club
+Fabric	51.5197	-0.1025	London	GB	club
+Tottenham Hotspur Stadium	51.6043	-0.0664	London	GB	stadium
+London Stadium	51.5387	-0.0166	London	GB	stadium
+Twickenham Stadium	51.4560	-0.3415	London	GB	stadium
+Jazz Cafe	51.5392	-0.1426	London	GB	club
+AO Arena	53.4880	-2.2440	Manchester	GB	arena
+Co-op Live	53.4855	-2.1990	Manchester	GB	arena
+O2 Apollo Manchester	53.4691	-2.2224	Manchester	GB	venue
+Albert Hall	53.4777	-2.2489	Manchester	GB	venue
+O2 Victoria Warehouse	53.4672	-2.2860	Manchester	GB	venue
+Band on the Wall	53.4855	-2.2366	Manchester	GB	club
+Manchester Academy	53.4636	-2.2322	Manchester	GB	venue
+O2 Ritz Manchester	53.4743	-2.2420	Manchester	GB	venue
+Heaton Park	53.5327	-2.2539	Manchester	GB	festival
+Etihad Stadium	53.4831	-2.2004	Manchester	GB	stadium
+Bridgewater Hall	53.4762	-2.2445	Manchester	GB	venue
+M&S Bank Arena	53.3976	-2.9915	Liverpool	GB	arena
+Anfield	53.4308	-2.9608	Liverpool	GB	stadium
+First Direct Arena	53.8031	-1.5437	Leeds	GB	arena
+O2 Academy Leeds	53.8020	-1.5477	Leeds	GB	venue
+Brudenell Social Club	53.8193	-1.5764	Leeds	GB	club
+Utilita Arena Sheffield	53.4021	-1.4205	Sheffield	GB	arena
+The Leadmill	53.3770	-1.4659	Sheffield	GB	club
+Utilita Arena Birmingham	52.4797	-1.9150	Birmingham	GB	arena
+O2 Academy Birmingham	52.4741	-1.8996	Birmingham	GB	venue
+bp pulse LIVE	52.4520	-1.7186	Birmingham	GB	arena
+Rock City	52.9563	-1.1554	Nottingham	GB	venue
+Motorpoint Arena Nottingham	52.9502	-1.1440	Nottingham	GB	arena
+O2 Academy Bristol	51.4528	-2.5976	Bristol	GB	venue
+Thekla	51.4495	-2.5945	Bristol	GB	club
+Bristol Beacon	51.4545	-2.5988	Bristol	GB	venue
+Principality Stadium	51.4782	-3.1826	Cardiff	GB	stadium
+Utilita Arena Cardiff	51.4776	-3.1729	Cardiff	GB	arena
+Clwb Ifor Bach	51.4805	-3.1790	Cardiff	GB	club
+Utilita Arena Newcastle	54.9653	-1.6214	Newcastle	GB	arena
+O2 City Hall Newcastle	54.9767	-1.6111	Newcastle	GB	venue
+OVO Hydro	55.8603	-4.2856	Glasgow	GB	arena
+Barrowland Ballroom	55.8551	-4.2364	Glasgow	GB	venue
+King Tut's Wah Wah Hut	55.8625	-4.2654	Glasgow	GB	club
+O2 Academy Glasgow	55.8510	-4.2580	Glasgow	GB	venue
+SWG3	55.8642	-4.2936	Glasgow	GB	venue
+Glasgow Green	55.8501	-4.2368	Glasgow	GB	festival
+Hampden Park	55.8258	-4.2520	Glasgow	GB	stadium
+Usher Hall	55.9468	-3.2047	Edinburgh	GB	venue
+Murrayfield Stadium	55.9422	-3.2409	Edinburgh	GB	stadium
+Brighton Centre	50.8215	-0.1460	Brighton	GB	arena
+Concorde 2	50.8164	-0.1205	Brighton	GB	club
+Brighton Dome	50.8236	-0.1376	Brighton	GB	venue
+Worthy Farm	51.1543	-2.5869	Pilton	GB	festival
+Little John's Farm	51.4626	-0.9887	Reading	GB	festival
+Bramham Park	53.8686	-1.3940	Wetherby	GB	festival
+Donington Park	52.8306	-1.3750	Castle Donington	GB	festival
+Henham Park	52.3383	1.5895	Southwold	GB	festival
+Seaclose Park	50.7065	-1.2867	Newport	GB	festival
+SSE Arena Belfast	54.6034	-5.9168	Belfast	GB	arena
+Ulster Hall	54.5952	-5.9332	Belfast	GB	venue
+3Arena	53.3475	-6.2286	Dublin	IE	arena
+Olympia Theatre	53.3441	-6.2664	Dublin	IE	venue
+Vicar Street	53.3427	-6.2783	Dublin	IE	venue
+Whelan's	53.3364	-6.2654	Dublin	IE	club
+Croke Park	53.3607	-6.2512	Dublin	IE	stadium
+Aviva Stadium	53.3352	-6.2285	Dublin	IE	stadium
+Marlay Park	53.2733	-6.2700	Dublin	IE	festival
+Accor Arena	48.8386	2.3786	Paris	FR	arena
+L'Olympia	48.8702	2.3283	Paris	FR	venue
+Zénith Paris	48.8941	2.3932	Paris	FR	arena
+La Cigale	48.8823	2.3404	Paris	FR	venue
+Le Trianon	48.8827	2.3439	Paris	FR	venue
+Bataclan	48.8631	2.3708	Paris	FR	venue
+Stade de France	48.9245	2.3602	Saint-Denis	FR	stadium
+Philharmonie de Paris	48.8919	2.3937	Paris	FR	venue
+Paris La Défense Arena	48.8957	2.2297	Nanterre	FR	arena
+Domaine national de Saint-Cloud	48.8371	2.2155	Saint-Cloud	FR	festival
+Hippodrome de Longchamp	48.8576	2.2328	Paris	FR	festival
+Halle Tony Garnier	45.7300	4.8239	Lyon	FR	arena
+Ancienne Belgique	50.8483	4.3487	Brussels	BE	venue
+Forest National	50.8099	4.3253	Brussels	BE	arena
+Botanique	50.8546	4.3664	Brussels	BE	club
+Sportpaleis	51.2302	4.4417	Antwerp	BE	arena
+Rock Werchter Festivalpark	50.9696	4.6886	Werchter	BE	festival
+Paradiso	52.3623	4.8837	Amsterdam	NL	venue
+Melkweg	52.3648	4.8811	Amsterdam	NL	venue
+Ziggo Dome	52.3132	4.9374	Amsterdam	NL	arena
+AFAS Live	52.3119	4.9443	Amsterdam	NL	venue
+Johan Cruijff ArenA	52.3144	4.9415	Amsterdam	NL	stadium
+TivoliVredenburg	52.0928	5.1124	Utrecht	NL	venue
+013	51.5595	5.0874	Tilburg	NL	venue
+Rotterdam Ahoy	51.8838	4.4886	Rotterdam	NL	arena
+Walibi Holland	52.4400	5.7660	Biddinghuizen	NL	festival
+Columbiahalle	52.4847	13.3887	Berlin	DE	venue
+Tempodrom	52.5014	13.3810	Berlin	DE	venue
+Uber Arena	52.5053	13.4432	Berlin	DE	arena
+Astra Kulturhaus	52.5070	13.4530	Berlin	DE	venue
+Berghain	52.5112	13.4430	Berlin	DE	club
+SO36	52.5003	13.4224	Berlin	DE	club
+Lido	52.4988	13.4434	Berlin	DE	club
+Huxleys Neue Welt	52.4856	13.4220	Berlin	DE	venue
+Waldbühne	52.5172	13.2283	Berlin	DE	amphitheatre
+Olympiastadion Berlin	52.5147	13.2395	Berlin	DE	stadium
+Zitadelle Spandau	52.5414	13.2126	Berlin	DE	festival
+Elbphilharmonie	53.5413	9.9841	Hamburg	DE	venue
+Große Freiheit 36	53.5508	9.9578	Hamburg	DE	venue
+Barclays Arena	53.5895	9.8987	Hamburg	DE	arena
+Docks	53.5497	9.9651	Hamburg	DE	club
+Lanxess Arena	50.9384	6.9830	Cologne	DE	arena
+E-Werk	50.9624	7.0059	Cologne	DE	venue
+Olympiahalle	48.1745	11.5503	Munich	DE	arena
+Olympiastadion München	48.1731	11.5466	Munich	DE	stadium
+Festhalle Frankfurt	50.1122	8.6503	Frankfurt	DE	arena
+Nürburgring	50.3356	6.9475	Nürburg	DE	festival
+Wacken Open Air	54.0225	9.3769	Wacken	DE	festival
+Merkur Spiel-Arena	51.2617	6.7331	Düsseldorf	DE	stadium
+Vega	55.6680	12.5444	Copenhagen	DK	venue
+Royal Arena	55.6254	12.5736	Copenhagen	DK	arena
+Roskilde Festival	55.6177	12.0789	Roskilde	DK	festival
+Avicii Arena	59.2936	18.0833	Stockholm	SE	arena
+Cirkus	59.3254	18.0997	Stockholm	SE	venue
+Gröna Lund	59.3233	18.0960	Stockholm	SE	amphitheatre
+Oslo Spektrum	59.9128	10.7548	Oslo	NO	arena
+Rockefeller Music Hall	59.9165	10.7499	Oslo	NO	venue
+Tøyenparken	59.9196	10.7738	Oslo	NO	festival
+Tavastia	60.1686	24.9318	Helsinki	FI	club
+Suvilahti	60.1876	24.9709	Helsinki	FI	festival
+Harpa	64.1505	-21.9327	Reykjavík	IS	venue
+Palau Sant Jordi	41.3634	2.1527	Barcelona	ES	arena
+Parc del Fòrum	41.4099	2.2276	Barcelona	ES	festival
+Razzmatazz	41.3977	2.1912	Barcelona	ES	club
+Sala Apolo	41.3744	2.1695	Barcelona	ES	club
+Palau de la Música Catalana	41.3875	2.1753	Barcelona	ES	venue
+WiZink Center	40.4240	-3.6718	Madrid	ES	arena
+La Riviera	40.4134	-3.7226	Madrid	ES	venue
+Estadio Santiago Bernabéu	40.4531	-3.6883	Madrid	ES	stadium
+Kobetamendi	43.2593	-2.9649	Bilbao	ES	festival
+MEO Arena	38.7685	-9.0941	Lisbon	PT	arena
+Coliseu dos Recreios	38.7155	-9.1411	Lisbon	PT	venue
+Passeio Marítimo de Algés	38.6983	-9.2369	Oeiras	PT	festival
+Parque da Cidade	41.1696	-8.6787	Porto	PT	festival
+Unipol Forum	45.4206	9.1323	Assago	IT	arena
+Alcatraz	45.4914	9.1863	Milan	IT	club
+San Siro	45.4781	9.1240	Milan	IT	stadium
+Palazzo dello Sport	41.8233	12.4664	Rome	IT	arena
+Stadio Olimpico	41.9339	12.4547	Rome	IT	stadium
+Circo Massimo	41.8859	12.4853	Rome	IT	festival
+Auditorium Parco della Musica	41.9294	12.4745	Rome	IT	venue
+Arena di Verona	45.4390	10.9944	Verona	IT	amphitheatre
+Hallenstadion	47.4115	8.5517	Zurich	CH	arena
+Auditorium Stravinski	46.4335	6.9091	Montreux	CH	venue
+Wiener Stadthalle	48.2025	16.3341	Vienna	AT	arena
+Gasometer	48.1854	16.4192	Vienna	AT	venue
+Arena Wien	48.1880	16.4044	Vienna	AT	venue
+Óbuda Island	47.5531	19.0549	Budapest	HU	festival
+O2 Arena Prague	50.1047	14.4935	Prague	CZ	arena
+Lucerna Music Bar	50.0817	14.4254	Prague	CZ	club
+Tauron Arena Kraków	50.0675	19.9915	Kraków	PL	arena
+PGE Narodowy	52.2394	21.0458	Warsaw	PL	stadium
+Petrovaradin Fortress	45.2523	19.8617	Novi Sad	RS	festival

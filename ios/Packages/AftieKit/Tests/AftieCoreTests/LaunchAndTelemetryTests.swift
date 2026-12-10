@@ -15,6 +15,12 @@ struct LaunchOptionsTests {
         #expect(LaunchOptions(arguments: ["app"]) == LaunchOptions())
         #expect(LaunchOptions(arguments: ["app", "-seed:"]).seed == nil)
     }
+
+    @Test func scanFixturesAndTheEntitlementStub() {
+        let o = LaunchOptions(arguments: ["app", "-seed:empty", "-scan:nights", "-permissions:denied", "-aftiePlus"])
+        #expect(o == LaunchOptions(seed: "empty", scan: "nights", permissions: "denied", aftiePlus: true))
+        #expect(LaunchOptions(arguments: ["app", "-scan:"]).scan == nil)
+    }
 }
 
 @Suite("Launch timeline")
