@@ -114,6 +114,17 @@ final class AppModel {
         connectivity.start()
         services.metrics.register()
 
+        #if DEBUG
+        // UI tests and the screenshot tour: `-openURL:aftie://show/<id>` once Home is up.
+        if let arg = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-openURL:") }),
+           let url = URL(string: String(arg.dropFirst("-openURL:".count))) {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                self?.handle(url: url)
+            }
+        }
+        #endif
+
         if case .signedIn = phase {
             if let auth = services.auth {
                 // The Keychain session wins over the remembered id (someone else may have signed in).

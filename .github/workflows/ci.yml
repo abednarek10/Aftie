@@ -113,8 +113,13 @@ jobs:
             -only-testing:AftieUITests/ScreenshotTour \
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee build/xcodebuild-tour.log | xcbeautify
-          ls -la "$GITHUB_WORKSPACE/screenshots"
           test "$(ls "$GITHUB_WORKSPACE/screenshots"/*.png | wc -l)" -ge 17
+
+      - name: List the tour
+        if: always()
+        run: |
+          ls -la screenshots || true
+          grep -hE "error|failed" ios/build/xcodebuild-tour.log | grep -v CoreData | head -20 || true
 
       - uses: actions/upload-artifact@v4
         if: always()

@@ -40,10 +40,12 @@ final class ScreenshotTour: XCTestCase {
         }
     }
 
-    private func open(_ app: XCUIApplication, entry n: Int) {
-        // PreviewSeed.id(0xC, n): the seeded entry ids.
-        app.open(URL(string: String(format: "aftie://show/00000000-0000-4000-8000-%04X%08X", 0xC, n))!)
-        XCTAssertTrue(el(app, "show.title").waitForExistence(timeout: 15))
+    /// The tour seed's show `n` (PreviewSeed.id(0xC, n)), opened on launch.
+    private func launchShow(_ n: Int) -> XCUIApplication {
+        let url = String(format: "aftie://show/00000000-0000-4000-8000-%04X%08X", 0xC, n)
+        let app = launch("tour", ["-openURL:\(url)"])
+        XCTAssertTrue(el(app, "show.title").waitForExistence(timeout: AftieUITest.timeout), "show \(n) opened")
+        return app
     }
 
     func testTour() throws {
@@ -93,26 +95,24 @@ final class ScreenshotTour: XCTestCase {
         el(app, "add.close").tap()
         XCTAssertTrue(el(app, "add.search").waitToDisappear(timeout: 10))
 
-        open(app, entry: 2) // Fontaines D.C., 12 days out
+        app = launchShow(2) // Fontaines D.C., 12 days out
         shot("11-show-countdown")
-        open(app, entry: 1) // Big Thief, tonight
+        app = launchShow(1) // Big Thief, tonight
         shot("12-show-day-of")
-        open(app, entry: 5) // Wednesday, two nights ago: still ringing
+        app = launchShow(5) // Wednesday, two nights ago: still ringing
         _ = app.staticTexts["Bull Believer"].waitForExistence(timeout: 15)
         shot("13-show-recap-with-setlist")
-        open(app, entry: 7) // Wet Leg, rated and kept
-        _ = app.staticTexts["Being in Love"].waitForExistence(timeout: 15)
-        shot("14-show-archive-with-setlist")
-
-        open(app, entry: 5)
         let line = el(app, "show.addLine")
         for _ in 0..<3 where !line.isHittable { app.swipeUp() }
         line.tap()
         XCTAssertTrue(el(app, "recap.keep").waitForExistence(timeout: 10))
         shot("15-recap-sheet")
-        app.swipeDown(velocity: .fast)
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app = launchShow(7) // Wet Leg, rated and kept
+        _ = app.staticTexts["Being in Love"].waitForExistence(timeout: 15)
+        shot("14-show-archive-with-setlist")
 
+        app = launch("tour")
+        XCTAssertTrue(el(app, "home.upNext").waitForExistence(timeout: AftieUITest.timeout))
         let settings = el(app, "home.settings")
         for _ in 0..<8 where !settings.isHittable { app.swipeUp() }
         settings.tap()
