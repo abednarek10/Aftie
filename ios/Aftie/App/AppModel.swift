@@ -282,7 +282,9 @@ extension AppModel {
         }
         let args = ProcessInfo.processInfo.arguments
         let backend = FakeBackend(seedEntries: seed.entries, catalog: seed.catalog, searchDelay: args.contains("-slowSearch") ? 1.5 : 0,
-                                  resolveCatalog: resolveCatalog, resolveDelay: args.contains("-slowResolve") ? 0.3 : 0)
+                                  resolveCatalog: resolveCatalog,
+                                  resolveDelay: args.contains("-staggerResolve") ? 2.5 : args.contains("-slowResolve") ? 0.3 : 0,
+                                  resolveStagger: args.contains("-staggerResolve"))
         self.init(
             container: container,
             backend: backend,

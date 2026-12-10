@@ -46,6 +46,7 @@ actor FakeBackend: Backend {
     var resolveDelay: Double = 0
     /// Shows `/resolve` can find besides the search catalog (the seeded scan fixture's nights).
     var resolveCatalog: [CatalogEventDTO] = []
+    var resolveStagger = false
 
     private var version: Int64 = 0
     private var events: [UUID: EventDTO] = [:]
@@ -63,7 +64,7 @@ actor FakeBackend: Backend {
     var searchDelay: Double = 0
 
     init(seedEvents: [EventDTO] = [], seedEntries: [EntryDTO] = [], catalog: [CatalogEventDTO] = [], searchDelay: Double = 0,
-         resolveCatalog: [CatalogEventDTO] = [], resolveDelay: Double = 0) {
+         resolveCatalog: [CatalogEventDTO] = [], resolveDelay: Double = 0, resolveStagger: Bool = false) {
         var v: Int64 = 0
         var evs: [UUID: EventDTO] = [:]
         var evVersions: [UUID: Int64] = [:]
@@ -87,6 +88,7 @@ actor FakeBackend: Backend {
         self.searchDelay = searchDelay
         self.resolveCatalog = resolveCatalog
         self.resolveDelay = resolveDelay
+        self.resolveStagger = resolveStagger
     }
 
     // MARK: - Test hooks
@@ -332,7 +334,9 @@ actor FakeBackend: Backend {
         guard tuples.count <= 25 else { throw BackendError.rejected("too_many_items") }
         resolveCalls.append(tuples)
         resolveBodies.append(try JSONEncoder().encode(ResolveRequest(tuples: tuples)))
-        if resolveDelay > 0 { try? await Task.sleep(for: .seconds(resolveDelay)) }
+        // Staggered: the nth call takes n × the delay, so the reveal visibly streams (screenshot tour).
+        let wait = resolveDelay * (resolveStagger ? Double(resolveCalls.count) : 1)
+        if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
         let pool = resolveCatalog + cannedResults
         return tuples.map { t in
             let found = pool.compactMap { e -> CatalogMatch<CatalogEventDTO>? in
@@ -359,6 +363,12 @@ actor FakeBackend: Backend {
 
     func setlist(eventID: UUID) async throws -> SetlistDTO {
         guard isOnline else { throw BackendError.offline }
+        if let sfid = events[eventID]?.externalIDs?["setlistfm"] ?? nil, let sets = PreviewSeed.setlists[sfid] {
+            return SetlistDTO(sets: sets.map { name, songs in
+                .init(name: name.isEmpty ? nil : name, encore: name == "Encore",
+                      songs: songs.map { .init(name: $0, info: nil, cover: nil) })
+            }, url: "https://www.setlist.fm", attribution: "Setlist data from setlist.fm")
+        }
         return SetlistDTO(
             sets: [
                 .init(name: nil, encore: false, songs: [.init(name: "Opening Song", info: nil, cover: nil),

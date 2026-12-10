@@ -81,7 +81,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(AftieUITest.element(app, "show.title").waitForExistence(timeout: 10))
         // The setlist comes from the fake backend; while it loads there's a skeleton, never a spinner.
         XCTAssertEqual(app.activityIndicators.count, 0, "no spinners on an attended Show")
-        XCTAssertTrue(app.staticTexts["Opening Song"].waitForExistence(timeout: 20), "setlist loaded from the fake backend")
+        XCTAssertTrue(app.staticTexts["Being in Love"].waitForExistence(timeout: 20), "setlist loaded from the fake backend")
     }
 
     func testLaunchPerformance() throws {

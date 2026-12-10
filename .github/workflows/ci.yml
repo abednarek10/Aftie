@@ -81,6 +81,48 @@ jobs:
       - name: Secret scan (built app binary)
         run: scripts/check-no-secrets.sh "$(find ios/build/Build/Products -name 'Aftie.app' -maxdepth 3 | head -1)"
 
+  screenshots:
+    name: Screenshot tour (iPhone 16 Pro, dark)
+    if: github.event_name == 'push'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate project
+        run: |
+          brew install xcodegen xcbeautify
+          cd ios
+          printf 'SUPABASE_URL = https:/$()/ci-placeholder.supabase.co\nSUPABASE_PUBLISHABLE_KEY = sb_publishable_ci_placeholder\n' > Config/Supabase.xcconfig
+          xcodegen
+
+      - name: Capture the tour
+        run: |
+          SIM=$(scripts/pick-simulator.sh "iPhone 16 Pro")
+          xcrun simctl boot "$SIM" || true
+          xcrun simctl bootstatus "$SIM" -b
+          xcrun simctl ui "$SIM" appearance dark
+          xcrun simctl status_bar "$SIM" override --time 9:41 --dataNetwork wifi --wifiBars 3 --cellularBars 4 \
+            --batteryState charged --batteryLevel 100
+          mkdir -p "$PWD/screenshots"
+          cd ios
+          set -o pipefail
+          TEST_RUNNER_SCREENSHOT_DIR="$GITHUB_WORKSPACE/screenshots" xcodebuild test \
+            -project Aftie.xcodeproj -scheme Aftie \
+            -destination "id=$SIM" \
+            -derivedDataPath build \
+            -only-testing:AftieUITests/ScreenshotTour \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build/xcodebuild-tour.log | xcbeautify
+          ls -la "$GITHUB_WORKSPACE/screenshots"
+          test "$(ls "$GITHUB_WORKSPACE/screenshots"/*.png | wc -l)" -ge 17
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots/
+          if-no-files-found: error
+
   size:
     name: App size (Release, unsigned, < 32MB uncompressed)
     runs-on: macos-15
