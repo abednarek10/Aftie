@@ -68,11 +68,14 @@ struct SyncV2Tests {
         let phone = try Device(user: user, backend: backend)
         let show = Catalog.show("Wet Leg", days: 20)
         await seeded([show])
-        await backend.setOnline(false)
-        try phone.store.add(show)
-        await phone.sync.drain() // the kicked sync has failed offline; nothing else is running
+        // Queue the outbox rows directly: no kicked sync may race the lost response.
+        let row = EntryRow(id: UUID(), userID: user, eventID: show.eventID, status: .going, rating: nil, caption: nil,
+                           setsSeen: [], isPrivate: true, addedVia: "search")
+        phone.ctx.insert(try PendingMutation(mutation: .upsertEntry(row)))
+        phone.ctx.insert(try PendingMutation(mutation: .track(AnalyticsRow(userID: user, name: "show_added", properties: [:],
+                                                                             occurredAt: .now))))
+        try phone.ctx.save()
         await backend.loseNextResponse()
-        await backend.setOnline(true)
         await phone.sync.sync()
         #expect(phone.pending().count == 2, "the batch stays queued when the reply is lost")
 
