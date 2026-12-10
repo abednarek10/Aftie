@@ -35,6 +35,26 @@ struct SettingsView: View {
                     }
                 }
 
+                section(Copy.Settings.bringInMore) {
+                    Button {
+                        dismiss()
+                        model.deepLink = .scan
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(Copy.GotMore.scanAgain).type(.headlineS)
+                            Image(systemName: "arrow.right").font(.system(size: 12, weight: .black))
+                        }
+                        .foregroundStyle(Ink.ember)
+                        .frame(minHeight: 44)
+                    }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityIdentifier("settings.scanAgain")
+                    Text(Copy.Settings.photosNote)
+                        .type(.serifS)
+                        .foregroundStyle(Ink.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 section("Your data") {
                     Button {
                         signingOut = true

@@ -217,6 +217,9 @@ public enum Copy {
             "We never sell your data. Not to anyone, not ever.",
             "No ads. No trackers.",
         ]
+        public static let bringInMore = "Bring in more shows"
+        /// T7, updated for DECISIONS D12 (photo references sync as an opaque iCloud Photos id).
+        public static let photosNote = "Your photos never leave your library. Aftie keeps a pointer to each one, so they find their show again on a new iPhone."
         public static let signOut = "Sign out"
         public static let signOutNote = "Your shows stay safe in your account. This phone forgets them."
         public static let credits = "Listings from Ticketmaster. Setlists from setlist.fm. Artist data from MusicBrainz."

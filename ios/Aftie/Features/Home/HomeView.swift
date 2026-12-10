@@ -3,6 +3,7 @@ import AftieDesign
 import AftieIngest
 import SwiftData
 import SwiftUI
+import UIKit
 
 /// Home (DESIGN §4.3): one scrolling issue, ordered by time. Masthead with the show count, the next
 /// show with a live countdown, the rest of what's coming up, last week's shows still waiting for a
@@ -28,6 +29,10 @@ struct HomeView: View {
     @State private var justKept: [UUID: Int] = [:]
     @State private var stamp: AddShowView.Stamp?
     @State private var stampTick = 0
+    /// Find my shows, as a full-screen layer.
+    @State private var scanCover: FindMyShowsFlow.Mode?
+    /// "Got more?" was tapped with photos and calendar both off: say so, ask nothing.
+    @State private var scanBlocked = false
 
     enum Layer: String, Identifiable {
         case add, settings
@@ -57,11 +62,19 @@ struct HomeView: View {
                         FirstNightView(store: store, onAdded: celebrateInline, onOpen: openShow,
                                        onByHand: { path.append(ManualRoute(prefill: $0)) })
                             .padding(.top, 20)
+                        GotMoreRow(blocked: scanBlocked, onScan: rescan, onSearch: nil)
+                            .padding(.horizontal, 20)
+                            .padding(.top, 28)
                     } else {
                         upNext.padding(.top, 24)
                         moreUpcoming
                         stillRinging
                         archive.padding(.top, 40)
+                        if attended.count < 10 {
+                            GotMoreRow(blocked: scanBlocked, onScan: rescan, onSearch: { layer = .add })
+                                .padding(.horizontal, 20)
+                                .padding(.top, 32)
+                        }
                         colophon.padding(.top, 48)
                     }
                 }
@@ -97,6 +110,14 @@ struct HomeView: View {
                     .presentationCornerRadius(28)
             }
         }
+        .fullScreenCover(item: $scanCover) { mode in
+            FindMyShowsFlow(mode: mode, store: store, env: model.scan, backend: model.backend) { kept, search in
+                scanCover = nil
+                if search && kept == 0 && !isBrandNew {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { layer = .add }
+                }
+            }
+        }
         .overlay {
             if let stamp {
                 StampOverlay(title: stamp.title, line: stamp.line).transition(Motion.stampTransition)
@@ -104,7 +125,11 @@ struct HomeView: View {
         }
         .haptic(.success, trigger: stampTick)
         .haptic(.secondary, trigger: pullTick)
-        .onAppear { model.markInteractive() }
+        .onAppear {
+            model.markInteractive()
+            offerFindMyShows()
+        }
+        .onChange(of: store.sync.lastSyncedAt) { _, _ in offerFindMyShows() }
         .onChange(of: model.deepLink) { _, link in
             guard let link else { return }
             model.deepLink = nil
@@ -113,10 +138,31 @@ struct HomeView: View {
                 layer = nil
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { layer = .add }
             case let .show(id): openShow(id)
+            case .scan:
+                layer = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { rescan() }
             }
         }
         .motion(Motion.settle, value: going.map(\.id))
         .motion(Motion.settle, value: attended.map(\.id))
+    }
+
+    /// A brand-new archive is offered Find my shows once (DESIGN §2), after the first sync has had its
+    /// say: a returning user on a new phone sees their shows arrive, not an onboarding cover.
+    private func offerFindMyShows() {
+        guard isBrandNew, scanCover == nil, layer == nil, !model.findMyShowsOffered, store.sync.lastSyncedAt != nil else { return }
+        model.findMyShowsOffered = true
+        scanCover = .onboarding
+    }
+
+    /// "Scan photos and calendar again". A permission that was declined is never asked for again: with
+    /// both off, the row says so and points at Settings instead.
+    private func rescan() {
+        if model.scan.photos.access() == .denied && model.scan.calendar.access() == .denied {
+            withAnimation(.smooth) { scanBlocked = true }
+            return
+        }
+        scanCover = .rescan
     }
 
     private func openShow(_ id: UUID) {
@@ -504,5 +550,47 @@ private struct RingingCard: View {
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Ink.hairline))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("ringing.card")
+    }
+}
+
+/// "Got more?" (DESIGN §1, H-rows): while the archive is small, one quiet row brings in more shows.
+struct GotMoreRow: View {
+    let blocked: Bool
+    let onScan: () -> Void
+    /// nil on the first-night Home, where the search field is already on screen.
+    let onSearch: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Rule().padding(.bottom, 8)
+            Text(Copy.GotMore.title)
+                .type(.headlineM)
+                .foregroundStyle(Ink.paper)
+                .accessibilityAddTraits(.isHeader)
+            if blocked {
+                NoteRow(text: Copy.GotMore.photosOff, action: Copy.Reveal.openSettings) {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+                .accessibilityIdentifier("home.gotMore.blocked")
+            } else {
+                link(Copy.GotMore.scan, id: "home.gotMore.scan", action: onScan)
+            }
+            if let onSearch {
+                link(Copy.GotMore.search, id: "home.gotMore.search", action: onSearch)
+            }
+        }
+    }
+
+    private func link(_ title: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text(title).type(.headlineS)
+                Image(systemName: "arrow.right").font(.system(size: 12, weight: .black))
+            }
+            .foregroundStyle(Ink.ember)
+            .frame(minHeight: 44)
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityIdentifier(id)
     }
 }

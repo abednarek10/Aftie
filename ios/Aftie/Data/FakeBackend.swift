@@ -27,6 +27,8 @@ actor FakeBackend: Backend {
     private(set) var pushed: [Mutation] = []
     private(set) var analytics: [AnalyticsRow] = []
     private(set) var diagnostics: [DiagnosticRow] = []
+    /// `entry_photos` rows: opaque cloud identifiers only.
+    private(set) var photos: [EntryPhotoRow] = []
     /// `apply_mutations` calls, and how many ops each carried.
     private(set) var applyCalls = 0
     private(set) var batchSizes: [Int] = []
@@ -60,7 +62,8 @@ actor FakeBackend: Backend {
     /// Seconds to wait before answering a search (UI tests check nothing spins meanwhile).
     var searchDelay: Double = 0
 
-    init(seedEvents: [EventDTO] = [], seedEntries: [EntryDTO] = [], catalog: [CatalogEventDTO] = [], searchDelay: Double = 0) {
+    init(seedEvents: [EventDTO] = [], seedEntries: [EntryDTO] = [], catalog: [CatalogEventDTO] = [], searchDelay: Double = 0,
+         resolveCatalog: [CatalogEventDTO] = [], resolveDelay: Double = 0) {
         var v: Int64 = 0
         var evs: [UUID: EventDTO] = [:]
         var evVersions: [UUID: Int64] = [:]
@@ -82,6 +85,8 @@ actor FakeBackend: Backend {
         entries = rows
         cannedResults = catalog
         self.searchDelay = searchDelay
+        self.resolveCatalog = resolveCatalog
+        self.resolveDelay = resolveDelay
     }
 
     // MARK: - Test hooks
@@ -223,6 +228,13 @@ actor FakeBackend: Backend {
         case let .diagnostic(row):
             diagnostics.append(row)
             return ok(nil, nil)
+        case let .upsertEntryPhoto(row):
+            // Own entries only (RLS); one row per (entry, cloud identifier).
+            guard entries[row.entryID] != nil else { return MutationResult(id: item.id, status: .rejected, code: "not_found") }
+            photos.removeAll { $0.entryID == row.entryID && $0.cloudIdentifier == row.cloudIdentifier }
+            photos.append(row)
+            version += 1
+            return ok(row.id, version)
         }
     }
 

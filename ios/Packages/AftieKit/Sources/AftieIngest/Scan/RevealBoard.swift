@@ -63,6 +63,13 @@ public struct RevealCard<Event: Sendable>: Sendable, Identifiable {
     public var year: Int { day.year }
 }
 
+/// One year's pile on the reveal.
+public struct RevealYear<Event: Sendable>: Sendable, Identifiable {
+    public let year: Int
+    public let cards: [RevealCard<Event>]
+    public var id: Int { year }
+}
+
 /// The reveal's state, pure (DESIGN §4.2): cards stream in batch by batch, newest year first; pre-checked
 /// cards are kept unless un-kept; "Was this a show?" cards wait for a yes; the counter and "Keep all N"
 /// read from here. Two candidates that resolve to the same catalog show become one card.
@@ -152,10 +159,10 @@ public struct RevealBoard<Event: Sendable>: Sendable {
     public var keptCards: [RevealCard<Event>] { cards.filter(\.kept) }
 
     /// Past, sure cards by year, newest year first, newest night first.
-    public var years: [(year: Int, cards: [RevealCard<Event>])] {
+    public var years: [RevealYear<Event>] {
         let past = cards.filter { !$0.isUpcoming && !$0.isQuestion }
         let grouped = Dictionary(grouping: past, by: \.year)
-        return grouped.keys.sorted(by: >).map { y in (y, grouped[y]!.sorted { $0.day > $1.day }) }
+        return grouped.keys.sorted(by: >).map { y in RevealYear(year: y, cards: grouped[y]!.sorted { $0.day > $1.day }) }
     }
 
     /// The calendar's upcoming shows ("Coming up"), soonest first.

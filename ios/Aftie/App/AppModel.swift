@@ -22,6 +22,8 @@ final class AppModel {
     enum DeepLink: Equatable {
         case add
         case show(UUID)
+        /// "Scan photos and calendar again" (Settings, Got more?).
+        case scan
     }
 
     private(set) var phase: Phase = .signedOut
@@ -33,6 +35,8 @@ final class AppModel {
     let container: ModelContainer
     let backend: Backend
     let options: LaunchOptions
+    /// Photos, calendar and the Aftie Plus stub for Find my shows (fixtures under `-scan:` in DEBUG).
+    let scan: ScanEnvironment
     let connectivity = Connectivity()
     private let services: AppServices
     private let defaults: UserDefaults
@@ -43,6 +47,13 @@ final class AppModel {
     @ObservationIgnored private var observingAuth = false
 
     private static let lastUserKey = "session.lastUserID"
+    private static let findMyShowsKey = "onboarding.findMyShowsOffered"
+
+    /// Find my shows is offered once, to a brand-new archive. Afterwards it lives in "Got more?" and Settings.
+    var findMyShowsOffered: Bool {
+        get { defaults.bool(forKey: Self.findMyShowsKey) }
+        set { defaults.set(newValue, forKey: Self.findMyShowsKey) }
+    }
 
     /// Auth is built lazily (first sign-in tap, or `startServices()` for a signed-in user).
     var auth: AuthService? { services.auth }
@@ -63,18 +74,20 @@ final class AppModel {
             backend: LazyBackend { SupabaseBackend(client: clients.client) },
             services: AppServices(clients: clients),
             options: options,
-            defaults: .standard
+            defaults: .standard,
+            scan: .device()
         )
         storeRecovered = opened.recovered
     }
 
     init(container: ModelContainer, backend: Backend, services: AppServices, options: LaunchOptions = LaunchOptions(),
-         defaults: UserDefaults = .standard) {
+         defaults: UserDefaults = .standard, scan: ScanEnvironment = .device()) {
         self.container = container
         self.backend = backend
         self.services = services
         self.options = options
         self.defaults = defaults
+        self.scan = scan
 
         connectivity.onReconnect = { [weak self] in self?.store?.sync.kick() }
         services.metrics.onRows = { [weak self] rows in
@@ -188,6 +201,7 @@ final class AppModel {
         store?.sync.stop() // nothing may write into the store we're about to wipe
         wipeLocalData()
         defaults.removeObject(forKey: Self.lastUserKey)
+        defaults.removeObject(forKey: Self.findMyShowsKey)
         store = nil
         phase = .signedOut
     }
@@ -241,6 +255,7 @@ final class AppModel {
         guard url.scheme == "aftie" else { return }
         switch url.host {
         case "add": deepLink = .add
+        case "scan": deepLink = .scan
         case "show":
             if let id = UUID(uuidString: url.lastPathComponent) { deepLink = .show(id) }
         default: break
@@ -257,13 +272,24 @@ extension AppModel {
         defaults.removePersistentDomain(forName: "com.aftie.uitesting")
         let container = try! AftieSchema.container(inMemory: true)
         let seed = PreviewSeed.named(options.seed)
+        // The seeded scan (`-scan:nights`): a fake library and calendar, and a server that knows their shows.
+        var scan = ScanEnvironment.device(plus: options.aftiePlus)
+        var resolveCatalog: [CatalogEventDTO] = []
+        if options.scan != nil {
+            let (env, fixture) = ScanEnvironment.fixture(options.scan, permissions: options.permissions, plus: options.aftiePlus)
+            scan = env
+            resolveCatalog = fixture.catalog
+        }
+        let args = ProcessInfo.processInfo.arguments
+        let backend = FakeBackend(seedEntries: seed.entries, catalog: seed.catalog, searchDelay: args.contains("-slowSearch") ? 1.5 : 0,
+                                  resolveCatalog: resolveCatalog, resolveDelay: args.contains("-slowResolve") ? 0.3 : 0)
         self.init(
             container: container,
-            backend: FakeBackend(seedEntries: seed.entries, catalog: seed.catalog,
-                                 searchDelay: ProcessInfo.processInfo.arguments.contains("-slowSearch") ? 1.5 : 0),
+            backend: backend,
             services: AppServices(clients: nil),
             options: options,
-            defaults: defaults
+            defaults: defaults,
+            scan: scan
         )
         if let user = seed.user {
             activate(user, startWork: false)

@@ -61,6 +61,13 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.aftie.app
             CFBundleURLSchemes: [aftie]
+        # Find my shows (DESIGN §6.2 P1/P2). Read on the phone, for when and where only; never uploaded.
+        NSPhotoLibraryUsageDescription: "Aftie looks at when and where your photos were taken to find the shows you've been to. It happens on your phone. Your photos are never uploaded."
+        NSCalendarsFullAccessUsageDescription: "Aftie looks for shows in your calendar, on your phone. Your calendar is never uploaded."
+        NSCalendarsUsageDescription: "Aftie looks for shows in your calendar, on your phone. Your calendar is never uploaded."
+        NSCalendarsWriteOnlyAccessUsageDescription: "Aftie adds a show to your calendar only when you ask it to."
+        # With "Some photos", Aftie offers its own "Pick photos" row; the system shouldn't re-ask on every launch.
+        PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
     entitlements:
       path: Aftie/Aftie.entitlements
       properties:
