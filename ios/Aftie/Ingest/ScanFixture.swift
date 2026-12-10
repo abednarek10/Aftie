@@ -183,17 +183,15 @@ extension ScanEnvironment {
     /// `-scan:<fixture> -permissions:<granted|limited|denied|calendarOnly|photosOnly>`.
     static func fixture(_ name: String?, permissions: String?, plus: Bool) -> (ScanEnvironment, ScanFixture) {
         let f = ScanFixture.named(name)
-        let photo: PhotoAccess
-        let cal: CalendarAccess
-        switch permissions ?? "granted" {
-        case "denied": (photo, cal) = (.denied, .denied)
-        case "limited": (photo, cal) = (.limited, .full)
-        case "calendarOnly": (photo, cal) = (.denied, .full)
-        case "photosOnly": (photo, cal) = (.full, .denied)
-        default: (photo, cal) = (.full, .full)
+        let answers: (photo: PhotoAccess, calendar: CalendarAccess) = switch permissions ?? "granted" {
+        case "denied": (.denied, .denied)
+        case "limited": (.limited, .full)
+        case "calendarOnly": (.denied, .full)
+        case "photosOnly": (.full, .denied)
+        default: (.full, .full)
         }
-        let env = ScanEnvironment(photos: FixturePhotoSource(answer: photo, library: f.photos),
-                                  calendar: FixtureCalendarSource(answer: cal, events: f.events),
+        let env = ScanEnvironment(photos: FixturePhotoSource(answer: answers.photo, library: f.photos),
+                                  calendar: FixtureCalendarSource(answer: answers.calendar, events: f.events),
                                   entitlements: StubEntitlements(hasAftiePlus: plus))
         return (env, f)
     }

@@ -108,5 +108,8 @@ struct AddShowView: View {
             stamp = Stamp(title: entry.title, line: StampOverlay.line(for: entry, store: store))
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + Motion.stampHold) { dismiss() }
+        // A dismiss that lands while the keyboard is still animating away can be dropped by SwiftUI
+        // (seen as a flaky AddShowTapBudgetTests on CI). Ask once more; on a gone sheet it's a no-op.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.stampHold + 0.8) { dismiss() }
     }
 }

@@ -121,6 +121,7 @@ final class ShowStore {
     @discardableResult
     func keepScanned(_ shows: [KeptShow], cloudIdentifiers: [String: String] = [:]) throws -> [Entry] {
         var added: [Entry] = []
+        var photoRows: [EntryPhotoRow] = []
         var seenEvents = Set<UUID>()
         let now = Date.now
         for show in shows {
@@ -154,12 +155,16 @@ final class ShowStore {
                 let photo = EntryPhoto(entryID: entry.id, localIdentifier: local, cloudIdentifier: cloud, position: position)
                 context.insert(photo)
                 if let cloud {
-                    try enqueue(.upsertEntryPhoto(EntryPhotoRow(id: photo.id, entryID: entry.id, cloudIdentifier: cloud, position: position)))
+                    photoRows.append(EntryPhotoRow(id: photo.id, entryID: entry.id, cloudIdentifier: cloud, position: position))
                 }
             }
             added.append(entry)
         }
         guard !added.isEmpty else { return [] }
+        // Photos queue after every show they hang on (the outbox is FIFO by `createdAt`), so a batch never
+        // carries a photo ahead of its entry.
+        let after = Date.now.addingTimeInterval(0.001)
+        for row in photoRows { context.insert(try PendingMutation(mutation: .upsertEntryPhoto(row), createdAt: after)) }
         try enqueue(.track(analytics("onboarding_shows_added", ["count": IngestAnalytics.bucket(added.count)])))
         try commit()
         return added
