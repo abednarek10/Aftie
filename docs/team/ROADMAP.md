@@ -29,3 +29,10 @@ Your Year Live (Dec 2027), festival clash grid, rare-song tags (pending the setl
 ## Blocked on the founder
 - D6 data licensing (setlist.fm commercial and/or JamBase). Development continues on setlist.fm + Ticketmaster; not cleared for public launch.
 - A Ticketmaster Discovery API key must be set as an Edge Function secret before M3 can be exercised live (code + fixture tests don't need it).
+
+## MVP path (lean mode, 2026-12-14): supersedes the order of waves C–E
+Done: A, B, C1 (Find my shows). Remaining, in order, and nothing else until TestFlight feedback:
+1. **C2, capture:** Share Extension (links, .pkpass, screenshots via on-device OCR, server `parse` fallback). setlist.fm username import.
+2. **D-lite, memory:** walk-out and morning-after recap notifications (local), On this day, the "Show #N" + top-3 stats row, Settings export/delete account.
+3. **Release plumbing:** signing, TestFlight, privacy manifest, App Store privacy labels.
+Deferred until users ask: Live Activity and day-of card extras, tour alerts/APNs, Apple Music, Siri/App Intents, festival clash tools, Your Year Live, aggregates/editorial, the Aftie Plus purchase flow (the entitlement stub stays).

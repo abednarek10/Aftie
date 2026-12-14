@@ -41,3 +41,12 @@ See /README.md. Schema + RLS (proven by test), the `events` Edge Function (setli
 - Cite sources for factual or customer claims (URL + short quote). Mark speculation as such.
 - Simplicity test for every proposal: can a first-time user do it without reading anything? If not, hide it or cut it.
 - Privacy test: does it collect anything we don't need? Is it private by default? Does anything leave the device without explicit intent?
+
+## Operating mode: lean (from 2026-12-14, founder directive)
+Token budget is a hard constraint. Quality bar unchanged.
+1. **No parallel or background agents by default.** The lead builds directly. Each agent re-read thousands of lines of docs and code (300–600k tokens per agent). An agent is spawned only for a self-contained mechanical task, on a cheaper model, with the exact files named.
+2. **Specs are frozen.** No new research or spec documents. Docs are consulted by section (grep), never re-read whole.
+3. **Ship the MVP, then learn.** Scope is cut to what a TestFlight user needs (see ROADMAP "MVP path"). Everything else waits for real usage data.
+4. **Cheap CI loop.** One batched push per coherent change. On red, read only `error:` / failing-test lines. No polling loops: check CI once when returning to it.
+5. **Targeted reading and editing.** grep and line ranges instead of whole files; small diffs instead of rewrites.
+6. **Short updates.** Outcome, blockers, next step.
